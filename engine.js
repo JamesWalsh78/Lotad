@@ -50,6 +50,7 @@ function initialState(names, startingPlayer) {
     nextRetaliation: null,
     itemUsed: false,
     recentDiscards: [],
+    actionDiscards: [],
     setupQueue: [],
     setupSeat: null,
     junction: null,
@@ -93,7 +94,10 @@ function effects(state) {
     check: () => checkWin(state),
     discard: (cards, seat, origin) => {
       state.discard.push(...cards);
-      if (origin) for (const card of cards) state.recentDiscards.push({ id: card.id, seat, ...origin });
+      if (origin) for (const card of cards) {
+        state.recentDiscards.push({ id: card.id, seat, ...origin });
+        state.actionDiscards.push({ id: card.id, kind: card.kind, tower: origin.tower });
+      }
     }
   };
 }
@@ -504,6 +508,21 @@ function privateActions(state) {
   };
 }
 
+function deckAvailability(state) {
+  const characters = {};
+  let itemCount = 0;
+  const possibleItems = new Set(state.players.flatMap(player => player.hand.map(card => card.kind)));
+  if (state.pending && !isCharacter(state.pending)) possibleItems.add(state.pending.kind);
+  for (const card of state.deck) {
+    if (isCharacter(card)) characters[card.kind] = (characters[card.kind] ?? 0) + 1;
+    else {
+      itemCount++;
+      possibleItems.add(card.kind);
+    }
+  }
+  return { characters, itemCount, possibleItems: itemCount ? [...possibleItems].sort() : [] };
+}
+
 function publicView(state, viewer) {
   const next = state.deck[0];
   const chooser = privateViewer(state);
@@ -528,7 +547,9 @@ function publicView(state, viewer) {
     winner: state.winner,
     deckSize: state.deck.length,
     nextType: next ? CARDS[next.kind].type : null,
+    deckAvailability: deckAvailability(state),
     discard: state.discard,
+    actionDiscards: state.actionDiscards,
     log: state.log,
     nomination: state.nomination,
     finalDestination: state.finalDestination,
@@ -580,6 +601,7 @@ export class ToadlGame {
 
   act(action) {
     const next = structuredClone(this.#state);
+    next.actionDiscards = [];
     act(next, action, this.#random);
     this.#state = next;
   }

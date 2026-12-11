@@ -1,5 +1,6 @@
 import { CARDS, CATALOG } from "./cards.js";
 import { ToadlGame } from "./engine.js";
+import { animateTable, captureTable } from "./table-effects.js";
 
 const get = id => document.getElementById(id);
 const phases = {
@@ -17,11 +18,13 @@ const phases = {
 
 let game;
 let viewer = null;
-let nominated = null;
-let selectedItem = "";
+let choice = newChoice();
 let inspection = [];
-let lastSequence = 0;
-let playedGame = false;
+let busy = false;
+
+function newChoice() {
+  return { item: null, mark: null, starter: null, revive: null };
+}
 
 function el(tag, text = "", className = "") {
   const node = document.createElement(tag);
@@ -30,10 +33,11 @@ function el(tag, text = "", className = "") {
   return node;
 }
 
-function button(label, click, className = "secondary") {
+function button(label, click, className = "secondary", hint = label) {
   const node = el("button", label, className);
   node.type = "button";
-  node.addEventListener("click", click);
+  node.title = hint;
+  node.addEventListener("click", () => { if (!busy) click(); });
   return node;
 }
 
@@ -119,40 +123,18 @@ function start(event) {
   try {
     game = new ToadlGame({ names, counts, startingPlayer: starter });
     storage("toadl-next-starter", (starter + 1) % names.length);
-    playedGame = true;
     viewer = null;
-    nominated = null;
-    selectedItem = "";
+    choice = newChoice();
     inspection = [];
-    lastSequence = 0;
     get("setup").hidden = true;
     get("table").hidden = false;
+    get("table").querySelector(".activity").open = false;
     get("new-game").hidden = false;
     render();
     window.scrollTo(0, 0);
   } catch (error) {
     report(error.message);
   }
-}
-
-function perform(action) {
-  report();
-  try {
-    game.act({ ...action, player: viewer });
-    nominated = null;
-    selectedItem = "";
-    render();
-  } catch (error) {
-    report(error.message);
-  }
-}
-
-function labelTower(view, id) {
-  for (const player of view.players) {
-    const node = player.nodes.find(node => node.id === id);
-    if (node) return `${player.name} · ${node.label}`;
-  }
-  return "Tower";
 }
 
 function getGroups(player) {
@@ -180,207 +162,436 @@ function getGroups(player) {
   return groups;
 }
 
+function readView() {
+  const view = game.view(viewer);
+  if (viewer !== view.chooser) {
+    viewer = null;
+    return game.view();
+  }
+  return view;
+}
+
+function focusChoice(key) {
+  if (!key) return;
+  document.querySelector(`[data-focus="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+}
+
+function choose(changes, focus) {
+  Object.assign(choice, changes);
+  render();
+  focusChoice(focus);
+}
+
+async function applyAction(action) {
+  const before = readView();
+  const geometry = captureTable();
+  game.act({ ...action, player: viewer });
+  choice = newChoice();
+  const after = render();
+  await animateTable(before, after, geometry, action);
+  const last = before.log.at(-1)?.id ?? 0;
+  const impact = after.log.findLast(event => event.id > last && ["conflict", "explosion"].includes(event.type));
+  if (impact && after.actionDiscards.length) {
+    showDialog(impact.type === "conflict" ? "Tower collapsed" : "Explosion", impact.message,
+      totalCards(after.actionDiscards));
+  }
+  return after;
+}
+
+async function perform(action) {
+  if (busy) return;
+  busy = true;
+  get("table").setAttribute("aria-busy", "true");
+  report();
+  try {
+    let after = await applyAction(action);
+    if (action.type === "draw" && after.phase === "before" && !after.items.length) {
+      after = await applyAction({ type: "resolve" });
+    }
+    if (viewer === null && after.chooser !== null && !get("table-dialog").open) focusChoice("deck");
+  } catch (error) {
+    report(error.message);
+  } finally {
+    busy = false;
+    get("table").removeAttribute("aria-busy");
+  }
+}
+
+function totalCards(cards) {
+  const totals = new Map();
+  for (const { kind } of cards) totals.set(kind, (totals.get(kind) ?? 0) + 1);
+  return CATALOG.flatMap(card => totals.has(card.id) ? [[card.id, totals.get(card.id)]] : []);
+}
+
+function summaryCards(entries) {
+  const list = el("ul", "", "pile-card-list");
+  for (const [kind, count] of entries) {
+    const row = el("li");
+    row.append(image(kind), el("span", CARDS[kind].name));
+    if (count !== null) row.append(el("strong", `×${count}`));
+    list.append(row);
+  }
+  return list;
+}
+
+function showDialog(title, description, entries) {
+  get("dialog-title").textContent = title;
+  const body = get("dialog-content");
+  body.replaceChildren();
+  if (description) body.append(el("p", description));
+  if (entries?.length) body.append(summaryCards(entries));
+  if (!get("table-dialog").open) get("table-dialog").showModal();
+  return body;
+}
+
+function showDeck(view) {
+  const details = view.deckAvailability;
+  const chars = CATALOG.flatMap(card => details.characters[card.id] ? [[card.id, details.characters[card.id]]] : []);
+  const body = showDialog("Deck contents", `${view.deckSize} cards remaining`);
+  if (chars.length) body.append(el("h3", "Remaining characters"), summaryCards(chars));
+  if (details.itemCount) {
+    const items = CATALOG.filter(card => details.possibleItems.includes(card.id)).map(card => [card.id, null]);
+    body.append(el("h3", `Possible items · ${details.itemCount} in deck`),
+      el("p", "The list includes items that could be in a private hand."), summaryCards(items));
+  }
+}
+
+function shouldUseDeck(view) {
+  return view.chooser !== null && (viewer === null || (isDrawPhase(view) && view.nextType === "item"));
+}
+
+function useDeck() {
+  if (busy) return;
+  const view = readView();
+  if (viewer === null && view.chooser !== null) {
+    viewer = view.chooser;
+    choice = newChoice();
+    render();
+    if (isDrawPhase(view) && view.nextType === "item") perform({ type: "draw" });
+    else get("play-area").querySelector(".tower-trigger, .actions button")?.focus({ preventScroll: true });
+  } else if (isDrawPhase(view) && view.nextType === "item") {
+    perform({ type: "draw" });
+  } else {
+    showDeck(view);
+  }
+}
+
+function renderPiles(view) {
+  const waiting = viewer === null && view.chooser !== null;
+  const next = { character: "Character", item: "Item" };
+  const deckHint = waiting ? `Pass to ${view.players[view.chooser].name}. Click to ${isDrawPhase(view) && view.nextType === "item"
+    ? "begin their turn and draw the next item" : "begin their decision"}.`
+    : shouldUseDeck(view) ? "Click to draw the next item into your private turn."
+    : "See which cards could still be in the deck.";
+  const deck = button("", useDeck, `pile-button deck-pile${shouldUseDeck(view) ? " is-available" : ""}`, deckHint);
+  deck.id = "deck-card";
+  deck.dataset.focus = "deck";
+  deck.setAttribute("aria-label", waiting ? "Deck, begin " + view.players[view.chooser].name + "’s turn or decision"
+    : shouldUseDeck(view) ? "Draw item from deck" : "Deck contents");
+  if (view.nextType) deck.dataset.cardType = view.nextType;
+  deck.append(el("span", "", "card-back"), el("strong", `Deck · ${view.deckSize}`),
+    el("span", next[view.nextType] ?? "Empty", "pile-caption"));
+  const pile = el("div", "", "pile");
+  pile.append(deck, button("Contents", () => { if (!busy) showDeck(view); }, "pile-link", "List possible cards and remaining character totals."));
+
+  const discard = button("", () => {
+    if (busy) return;
+    showDialog("Discard totals", view.discard.length ? `${view.discard.length} physical cards` : "The discard pile is empty.",
+      totalCards(view.discard));
+  }, "pile-button discard-pile", "Show the total discarded for each card type.");
+  discard.id = "discard-card";
+  discard.setAttribute("aria-label", "Discard totals");
+  const last = view.discard.at(-1);
+  if (last) discard.append(image(last.kind, "discard-art"));
+  else discard.append(el("span", "", "discard-outline"));
+  discard.append(el("strong", `Discard · ${view.discard.length}`));
+  const discardPile = el("div", "", "pile");
+  discardPile.append(discard);
+  get("piles").replaceChildren(pile, discardPile);
+}
+
+function isDrawPhase(view) {
+  return ["draw", "return-target", "rebuild"].includes(view.phase);
+}
+
+function chosenItem(view) {
+  return view.items.find(item => item.kind === choice.item);
+}
+
+function confirmed(key, label, hint, action, tone = "") {
+  const armed = choice.mark === key;
+  return {
+    key,
+    label: armed ? "Click again" : label,
+    hint: armed ? `Click again to ${hint}` : `Select here to ${hint}`,
+    armed, tone,
+    activate: () => {
+      if (busy) return;
+      if (armed) perform(action);
+      else choose({ mark: key }, key);
+    }
+  };
+}
+
+function towerAction(view, seat, id) {
+  if (viewer === null || viewer !== view.chooser) return null;
+  const key = "tower-" + id;
+  const item = chosenItem(view);
+  if (item) {
+    if (item.kind === "revive") {
+      const target = item.targets.find(target => target.id === choice.revive && target.tower === id);
+      if (target) return confirmed(key, "Revive here", `revive ${CARDS[target.kind].name} here.`,
+        { type: "item", kind: "revive", target: id, id: target.id });
+    } else if (["switch", "delivery"].includes(item.kind) && item.targets?.includes(id)) {
+      return confirmed(key, "Redirect here", `play ${CARDS[item.kind].name} and send the draw here.`,
+        { type: "item", kind: item.kind, target: id });
+    }
+    return null;
+  }
+  if (isDrawPhase(view) && view.targets.includes(id)) {
+    const next = (view.active + 1) % view.players.length;
+    const kind = seat === view.active ? "own" : seat === next ? "force" : "retaliate";
+    const label = { own: "Nominate", force: "Force", retaliate: "Retaliate" };
+    const hints = { own: "draw a character for your tower.", force: "force your draw onto this player’s tower.",
+      retaliate: "use your retaliation to draw for this tower." };
+    return confirmed(key, label[kind], hints[kind], { type: "draw", target: id }, kind);
+  }
+  if (view.phase === "before" && view.nomination === id && view.pending && CARDS[view.pending.kind].type === "character") {
+    return { key, label: "Place here", armed: true, tone: "own",
+      hint: "Resolve the revealed character here, including any magnetic attraction or conflict.",
+      activate: () => perform({ type: "resolve" }) };
+  }
+  if (view.phase === "combine") {
+    const sources = view.combine.filter(([from]) => id === from);
+    const destination = view.combine.some(([from, to]) => choice.starter === from && id === to);
+    if (destination) return { key, label: "Combine here", armed: true,
+      hint: "Move the selected starting card here and resolve its effects.",
+      activate: () => perform({ type: "combine", from: choice.starter, target: id }) };
+    if (sources.length) return { key, label: choice.starter === id ? "Selected" : "Move starter",
+      armed: choice.starter === id, hint: "Select this starting card to move onto your other tower.",
+      activate: () => { if (!busy) choose({ starter: choice.starter === id ? null : id }, key); } };
+  }
+  if (view.phase === "junction") {
+    if (view.junction.tower === id) return confirmed(key, "Split", "split this tower into two branches.",
+      { type: "junction", mode: "split" });
+    if (view.junction.partners.includes(id)) return confirmed(key, "Join", "connect this tower to Sombribbit.",
+      { type: "junction", mode: "join", target: id });
+  }
+  return null;
+}
+
 function shownUnits(units) {
   const result = [];
-  for (const entry of units) {
-    const pair = entry.kind === "glintine" && ["scruffle", "foravore"].includes(entry.copy);
-    if (pair && result.at(-1)?.kind === entry.copy) {
+  for (const [index, entry] of units.entries()) {
+    const ids = entry.cards.map(card => card.id);
+    if (entry.kind === "glintine" && ["scruffle", "foravore"].includes(entry.copy) && result.at(-1)?.kind === entry.copy) {
       const below = result.pop();
       result.push({
         kind: entry.copy === "scruffle" ? "scrufford" : "chowrex",
-        description: `${CARDS[below.kind].name} + Glintine`
+        description: `${CARDS[below.kind].name} + Glintine`,
+        ids: [...below.ids, ...ids],
+        index
       });
     } else {
       const description = entry.copy ? `Glintine copies ${CARDS[entry.copy].name}`
         : entry.cards.length > 1 ? entry.cards.map(card => CARDS[card.kind].name).join(" + ") : "";
-      result.push({ kind: entry.kind, description });
+      result.push({ kind: entry.kind, description, ids, index });
     }
   }
   return result;
 }
 
-function cardChip(kind, description = "", className = "") {
-  const card = el("div", "", `card-chip ${className}`);
+function face(kind, description, control, className = "") {
   const definition = CARDS[kind];
-  const copy = el("div");
-  copy.append(el("strong", definition.name), el("span", description || definition.colour || "Item"));
-  card.dataset.colour = definition.colour ?? "Item";
-  card.append(image(kind), copy);
+  const hint = [definition.name, description, definition.description, control?.hint].filter(Boolean).join(". ");
+  const card = control ? button("", control.activate, `card-face ${className}`, hint)
+    : el("div", "", `card-face ${className}`);
+  card.dataset.kind = kind;
+  card.title = hint;
+  card.append(image(kind), el("span", definition.name, "face-name"));
+  if (control) {
+    card.classList.add("is-available");
+    card.classList.toggle("is-armed", !!control.armed);
+    card.dataset.focus = control.key;
+    card.setAttribute("aria-label", control.hint);
+    if (control.armed !== undefined) card.setAttribute("aria-pressed", String(control.armed));
+  }
   return card;
 }
 
-function towerSegment(view, player, node, recent) {
-  const eligible = viewer === view.chooser && view.targets.includes(node.id);
+function towerSegment(view, player, node) {
   const box = el("section", "", "tower");
   box.dataset.tower = node.id;
+  const action = towerAction(view, player.seat, node.id);
+  if (action) {
+    box.classList.add("is-available");
+    if (action.armed) box.classList.add("is-armed");
+    if (action.tone) box.dataset.tone = action.tone;
+  }
   if (node.closed) box.classList.add("closed");
-  if (eligible) box.classList.add("eligible");
-  if (node.id === nominated) box.classList.add("selected");
-  if (recent) box.dataset.event = recent.type;
   if (node.kind !== "stack") {
     box.classList.add("junction");
-    box.append(cardChip("sombribbit", node.kind === "join" ? "Joined towers" : "Split branches"));
+    const junction = face("sombribbit", node.kind === "join" ? "Joined towers" : "Split branches", null);
+    junction.dataset.physical = node.cards.flatMap(entry => entry.cards.map(card => card.id)).join(" ");
+    box.append(junction);
     return box;
   }
-  const header = el("div", "", "tower-heading");
-  header.append(el("h3", node.label));
-  if (node.closed) header.append(el("span", "Destroyed", "status"));
-  else if (node.locked) header.append(el("span", "Locked", "status"));
-  else if (node.upper.length) header.append(el("span", "Below Sombribbit", "status"));
-  box.append(header);
+  const heading = el("div", "", "tower-heading");
+  heading.append(el("h3", node.label));
+  if (node.closed || node.locked) heading.append(el("span", node.closed ? "Destroyed" : "Locked", "status"));
+  box.append(heading);
   if (node.score) {
     const totals = el("p", "", "score");
-    for (const [colour, target] of [["Black", 4], ["Brown", 4], ["White", 7]]) {
-      totals.append(el("span", `${colour} ${node.score[colour]}/${target}`));
+    for (const [colour, goal] of [["Black", 4], ["Brown", 4], ["White", 7]]) {
+      const score = el("span", `${colour} ${node.score[colour]}/${goal}`);
+      score.dataset.colour = colour;
+      totals.append(score);
     }
     box.append(totals);
   }
   const units = shownUnits(node.cards);
-  if (!units.length) box.append(el("p", node.closed ? "Branch unavailable" : "Empty", "muted"));
-  else {
-    const cards = el("div", "", "tower-cards");
-    cards.setAttribute("aria-label", "Cards from base to top");
-    for (const entry of units) cards.append(cardChip(entry.kind, entry.description));
-    box.append(cards);
+  const repellent = chosenItem(view)?.kind === "repellent" ? chosenItem(view) : null;
+  const targets = repellent?.targets.filter(entry => entry.tower === node.id) ?? [];
+  const stack = el("div", "", `tower-stack${targets.length ? " target-cards" : ""}`);
+  stack.setAttribute("aria-label", `${node.label} cards, from base to top`);
+  if (!units.length) stack.append(el("span", node.closed ? "Unavailable" : "Empty tower", "empty-tower"));
+  for (const entry of units) {
+    const target = targets.find(target => target.index === entry.index);
+    const control = target && confirmed(`repel-${node.id}-${entry.index}`, "Remove",
+      `remove ${CARDS[entry.kind].name} using ${target.cost} Repellent${target.cost === 1 ? "" : "s"}.`,
+      { type: "item", kind: "repellent", target: node.id, index: entry.index });
+    const card = face(entry.kind, entry.description, control);
+    card.dataset.physical = entry.ids.join(" ");
+    stack.append(card);
   }
-  if (eligible) {
-    const nom = button(node.id === nominated ? "Nominated" : "Nominate", () => {
-      nominated = node.id;
-      render();
-      get("draw-card")?.focus({ preventScroll: true });
-    }, "nominate");
-    nom.setAttribute("aria-label", `Nominate ${player.name}’s ${node.label}`);
-    nom.setAttribute("aria-pressed", String(node.id === nominated));
-    box.append(nom);
+  box.append(stack);
+  if (action) {
+    const trigger = button("", action.activate, "tower-trigger", action.hint);
+    trigger.dataset.focus = action.key;
+    trigger.setAttribute("aria-label", `${action.label} ${player.name}’s ${node.label}. ${action.hint}`);
+    trigger.setAttribute("aria-pressed", String(action.armed));
+    trigger.append(el("span", action.label));
+    box.append(trigger);
   }
   return box;
 }
 
+const places = {
+  2: ["south", "north"],
+  3: ["south", "west", "east"],
+  4: ["south", "west", "north", "east"]
+};
+
+function handFan(view, player) {
+  const item = chosenItem(view);
+  const options = item?.kind === "delivery" ? item.seats : null;
+  const canDeliver = options?.includes(player.seat);
+  const action = canDeliver && confirmed(`player-${player.seat}`, "Deliver",
+    `send the drawn item privately to ${player.name}.`, { type: "item", kind: "delivery", seat: player.seat });
+  const fan = action ? button("", action.activate, "hand-fan is-available", action.hint) : el("div", "", "hand-fan");
+  fan.id = `hand-seat-${player.seat}`;
+  fan.title = action?.hint ?? `${player.name} has ${player.handSize} private item cards.`;
+  fan.setAttribute("aria-label", action ? action.hint : fan.title);
+  if (action) {
+    fan.dataset.focus = action.key;
+    fan.classList.toggle("is-armed", action.armed);
+  }
+  const cards = el("span", "", "fan-cards");
+  cards.setAttribute("aria-hidden", "true");
+  const visible = Math.min(player.handSize, 7);
+  for (let index = 0; index < visible; index++) {
+    const back = el("span", "", "mini-back");
+    back.style.setProperty("--tilt", `${(index - (visible - 1) / 2) * 7}deg`);
+    cards.append(back);
+  }
+  if (visible) fan.append(cards);
+  if (!visible || player.handSize > visible || action) {
+    fan.append(el("span", action ? action.label : player.handSize > visible ? `+${player.handSize - visible}` : "Empty hand", "fan-label"));
+  }
+  return fan;
+}
+
 function renderBoard(view) {
   const board = get("board");
-  const latest = view.log.at(-1)?.id ?? 0;
-  const events = latest > lastSequence
-    ? new Map(view.log.filter(entry => entry.id > lastSequence && entry.tower).map(entry => [entry.tower, entry]))
-    : new Map();
-  const players = view.players.map(player => {
+  const focus = view.chooser ?? view.active;
+  const count = view.players.length;
+  get("play-area").dataset.players = count;
+  const players = [...view.players].sort((a, b) => (a.seat - focus + count) % count - (b.seat - focus + count) % count);
+  board.replaceChildren(...players.map((player, index) => {
     const panel = el("section", "", "player");
-    if (player.seat === view.active) panel.classList.add("current");
+    panel.dataset.playerSeat = player.seat;
+    panel.dataset.position = places[count][index];
+    if (player.seat === focus) panel.classList.add("front");
     const header = el("div", "", "player-header");
-    header.append(el("h2", player.name), el("p", `${player.handSize} ${player.handSize === 1 ? "item" : "items"} in hand`));
+    header.append(el("h2", player.name), handFan(view, player));
     panel.append(header);
     const components = el("div", "", "components");
     for (const group of getGroups(player)) {
       const connected = el("div", "", group.length === 1 ? "structure" : "structure connected");
       for (const tier of group) {
         const row = el("div", "", "structure-tier");
-        for (const node of tier) row.append(towerSegment(view, player, node, events.get(node.id)));
+        for (const node of tier) row.append(towerSegment(view, player, node));
         connected.append(row);
       }
       components.append(connected);
     }
     panel.append(components);
     return panel;
-  });
-  board.replaceChildren(...players);
-  lastSequence = latest;
+  }));
 }
 
-function renderPiles(view) {
-  const deck = el("div", "", "deck-stat");
-  const back = el("span", "", "card-back");
-  back.setAttribute("aria-hidden", "true");
-  const deckCopy = el("div");
-  const next = { character: "Next is a character", item: "Next is an item" };
-  deckCopy.append(el("strong", `Deck · ${view.deckSize}`), el("span", next[view.nextType] ?? "Empty"));
-  deck.append(back, deckCopy);
-  if (view.nextType) deck.dataset.cardType = view.nextType;
-  const discard = el("details", "", "discard");
-  discard.append(el("summary", `Discard · ${view.discard.length}`));
-  if (view.discard.length) {
-    const list = el("ul");
-    for (const card of view.discard.toReversed()) list.append(el("li", CARDS[card.kind].name));
-    discard.append(list);
-  } else discard.append(el("p", "Empty"));
-  const piles = get("piles");
-  discard.open = !!piles.querySelector("details")?.open;
-  piles.replaceChildren(deck, discard);
+function itemHint(item) {
+  const choiceText = {
+    switch: "Select Switch, then choose one of your highlighted towers.",
+    delivery: item.seats ? "Select Delivery, then choose a highlighted player’s hand." : "Select Delivery, then choose a highlighted tower.",
+    revive: "Select Revive, then select a recent discard and its original tower.",
+    repellent: "Select Repellent, then choose a highlighted blocker.",
+    return: "Select Return, then click it again to discard and replace the draw.",
+    rebuild: "Select Rebuild, then click it again to clear your towers and begin the five draws.",
+    inspect: "Select Inspect, then click it again to view the top three available cards."
+  };
+  return choiceText[item.kind];
 }
 
-function select(entries, chosen) {
-  const node = el("select");
-  for (const [value, label] of entries) {
-    const option = el("option", label);
-    option.value = value;
-    node.append(option);
-  }
-  if (chosen !== undefined) node.value = chosen;
-  return node;
-}
-
-function drawControls(view, panel) {
-  const character = view.nextType === "character";
-  if (!character) {
-    panel.append(el("p", "Draw to see the item privately."), button("Draw item", () => perform({ type: "draw" }), "primary"));
+function selectItem(item, key) {
+  if (busy) return;
+  if (choice.item === item.kind && !item.targets && !item.seats) {
+    perform({ type: "item", kind: item.kind });
     return;
   }
-  if (!view.targets.length) {
-    panel.append(el("p", "Every legal destination is locked. This character draw must be skipped."),
-      button("Continue", () => perform({ type: "draw" }), "primary"));
-    return;
-  }
-  if (view.retaliation !== null && view.phase === "draw") {
-    panel.append(el("p", `You can also retaliate against ${view.players[view.retaliation].name} this turn.`));
-  }
-  const entries = [["", "Choose an eligible tower"], ...view.targets.map(id => [id, labelTower(view, id)])];
-  const target = select(entries, nominated ?? "");
-  const draw = button("Draw character", () => perform({ type: "draw", target: nominated }), "primary");
-  draw.id = "draw-card";
-  draw.disabled = !nominated;
-  target.addEventListener("change", () => {
-    nominated = target.value || null;
-    draw.disabled = !nominated;
-    renderBoard(view);
-  });
-  panel.append(field("Nominate before revealing", target), draw);
+  const candidates = item.kind === "revive" ? new Set(item.targets.map(option => option.id)) : new Set();
+  choose({ item: choice.item === item.kind ? null : item.kind, mark: null,
+    revive: candidates.size === 1 ? [...candidates][0] : null }, key);
 }
 
-function itemControls(view, panel) {
-  if (!view.items.length) return;
-  const controls = el("div", "", "item-controls");
-  const picker = select([["", "Choose an item"], ...view.items.map(item => [item.kind, CARDS[item.kind].name])], selectedItem);
-  picker.id = "item-choice";
-  picker.addEventListener("change", () => {
-    selectedItem = picker.value;
+function renderHand(view) {
+  const hand = get("hand");
+  hand.hidden = viewer === null || ["junction", "combine", "won", "exhausted"].includes(view.phase);
+  hand.replaceChildren();
+  if (hand.hidden) return;
+  const heading = el("div", "", "hand-heading");
+  heading.append(el("h2", `${view.players[viewer].name}’s private hand`), button("Hide hand", () => {
+    if (busy) return;
+    viewer = null;
+    choice = newChoice();
     render();
-    get("item-choice")?.focus({ preventScroll: true });
-  });
-  controls.append(field("Play an item", picker));
-  const item = view.items.find(entry => entry.kind === selectedItem);
-  if (!item) {
-    panel.append(controls);
-    return;
+    focusChoice("deck");
+  }, "quiet", "Hide card faces until this player clicks the deck again."));
+  const cards = el("div", "", "hand-cards");
+  cards.id = "hand-cards";
+  cards.dataset.seat = viewer;
+  for (const entry of view.hand) {
+    const item = view.items.find(item => item.kind === entry.kind);
+    const key = "item-" + entry.id;
+    const armed = choice.item === entry.kind;
+    const hint = !item ? "" : !armed ? itemHint(item) : item.targets || item.seats
+      ? `Deselect ${CARDS[entry.kind].name} and return to your other choices.`
+      : `Click again to play ${CARDS[entry.kind].name}.`;
+    const control = item && { key, hint, armed, activate: () => selectItem(item, key) };
+    cards.append(face(entry.kind, CARDS[entry.kind].timing === "before" ? "Before placement" : "End of turn", control));
   }
-  const action = { type: "item", kind: item.kind };
-  let options;
-  let choices;
-  if (item.kind === "revive") {
-    choices = item.targets.map(target => ({ target: target.tower, id: target.id }));
-    options = item.targets.map(target => `${CARDS[target.kind].name} · ${labelTower(view, target.tower)}`);
-  } else if (item.kind === "repellent") {
-    choices = item.targets.map(target => ({ target: target.tower, index: target.index }));
-    options = item.targets.map(target => `${CARDS[target.kind].name} · ${labelTower(view, target.tower)} · ${target.cost} Repellent`);
-  } else if (item.targets) {
-    choices = item.targets.map(target => ({ target }));
-    options = item.targets.map(target => labelTower(view, target));
-  } else if (item.seats) {
-    choices = item.seats.map(seat => ({ seat }));
-    options = item.seats.map(seat => view.players[seat].name);
-  }
-  const choice = options && select(options.map((label, index) => [index, label]));
-  if (choice) controls.append(field(item.kind === "repellent" ? "Blocker to remove" : "Target", choice));
-  controls.append(el("p", CARDS[item.kind].description, "muted"),
-    button(`Play ${CARDS[item.kind].name}`, () => perform({ ...action, ...(choice ? choices[Number(choice.value)] : {}) }), "secondary"));
-  panel.append(controls);
+  if (!view.hand.length) cards.append(el("p", "No items in hand.", "muted"));
+  hand.append(heading, cards);
 }
 
 function inspectionControls(view, panel) {
@@ -391,126 +602,121 @@ function inspectionControls(view, panel) {
   for (const [index, id] of inspection.entries()) {
     const entry = el("li");
     const card = view.inspection.find(card => card.id === id);
-    const actions = el("div", "", "inspection-actions");
-    for (const [direction, offset] of [["Up", -1], ["Down", 1]]) {
-      const move = button(direction, () => {
+    entry.append(face(card.kind, `Position ${index + 1} from top`, null));
+    const moves = el("div", "", "inspection-actions");
+    for (const [label, offset] of [["←", -1], ["→", 1]]) {
+      const hint = `Move ${CARDS[card.kind].name} ${offset < 0 ? "closer to" : "away from"} the top of the deck.`;
+      const focus = `inspect-${id}-${offset}`;
+      const move = button(label, () => {
         [inspection[index], inspection[index + offset]] = [inspection[index + offset], inspection[index]];
         render();
-      });
+        focusChoice(focus);
+      }, "secondary", hint);
+      move.dataset.focus = focus;
       move.disabled = !inspection[index + offset];
-      move.setAttribute("aria-label", `Move ${CARDS[card.kind].name} ${direction.toLowerCase()}`);
-      actions.append(move);
+      move.setAttribute("aria-label", hint);
+      moves.append(move);
     }
-    entry.append(cardChip(card.kind), actions);
+    entry.append(moves);
     list.append(entry);
   }
-  panel.append(el("p", "Arrange the cards from top to bottom."), list,
-    button("Keep this order", () => perform({ type: "inspect", order: inspection }), "primary"));
+  panel.append(list, button("Keep this order", () => perform({ type: "inspect", order: inspection }), "primary",
+    "Save the private order, from left (top) to right."));
+}
+
+function reviveCards(view, panel) {
+  const item = chosenItem(view);
+  if (item?.kind !== "revive") return;
+  const options = new Map(item.targets.map(option => [option.id, option]));
+  if (options.size < 2) return;
+  const row = el("div", "", "revive-cards");
+  for (const option of options.values()) {
+    const key = "revive-" + option.id;
+    row.append(face(option.kind, "Recent discard", { key, armed: choice.revive === option.id,
+      hint: `Select ${CARDS[option.kind].name} to revive, then choose the highlighted original tower.`,
+      activate: () => { if (!busy) choose({ revive: option.id, mark: null }, key); } }));
+  }
+  panel.append(row);
 }
 
 function renderActions(view) {
   const panel = get("actions");
   panel.replaceChildren();
-  const decision = el("h2", view.chooser === null ? "Result" : phases[view.phase]);
-  panel.append(decision);
-  if (view.phase === "won") {
+  if (view.winner) {
     panel.append(el("p", `${view.players[view.winner.seat].name} wins with ${view.winner.condition}.`, "result"));
     return;
   }
   if (view.phase === "exhausted") {
-    panel.append(el("p", "The deck and discard pile are empty. The game has ended."));
+    panel.append(el("p", "The deck and discard pile are empty.", "result"));
     return;
   }
-  if (viewer !== view.chooser) {
-    panel.append(el("p", `Pass the device to ${view.players[view.chooser].name}.`),
-      button("I’m ready", () => {
-        viewer = view.chooser;
-        render();
-      }, "primary"));
-    return;
+  if (viewer === null) return;
+  if (view.phase === "combine") {
+    panel.append(button("Keep separate", () => perform({ type: "keep" }), "secondary", "Skip combining and keep the starting cards in their own towers."));
+  } else if (isDrawPhase(view) && view.nextType === "character" && !view.targets.length) {
+    panel.append(button("Skip draw", () => perform({ type: "draw" }), "primary", "Continue to the end of the turn because no tower can receive a character."));
+  } else if (view.phase === "before") {
+    const card = face(view.pending.kind, "Revealed draw", null, "revealed");
+    card.id = "reveal-card";
+    panel.append(card);
+    const item = CARDS[view.pending.kind].type === "item";
+    panel.append(button(item ? "Keep item" : "Skip item", () => perform({ type: "resolve" }), "secondary",
+      item ? "Keep the drawn item in your private hand." : "Resolve the character without playing an item."));
+  } else if (view.phase === "end") {
+    panel.append(button("End turn", () => perform({ type: "end" }), "primary", "Skip any optional item and pass clockwise."));
+    reviveCards(view, panel);
+  } else if (view.phase === "inspect") {
+    inspectionControls(view, panel);
   }
-  switch (view.phase) {
-    case "combine":
-      panel.append(el("p", "Keep the starting cards separate or move one onto the other."),
-        button("Keep separate", () => perform({ type: "keep" }), "primary"));
-      for (const [from, target] of view.combine) {
-        const player = view.players[view.chooser];
-        const a = player.nodes.find(node => node.id === from).label;
-        const b = player.nodes.find(node => node.id === target).label;
-        panel.append(button(`Move ${a} onto ${b}`, () => perform({ type: "combine", from, target })));
-      }
-      break;
-    case "junction":
-      panel.append(el("p", "Choose how Sombribbit connects your towers."),
-        button("Split into two branches", () => perform({ type: "junction", mode: "split" }), "primary"));
-      for (const target of view.junction.partners) {
-        panel.append(button(`Join with ${labelTower(view, target)}`, () => perform({ type: "junction", mode: "join", target })));
-      }
-      break;
-    case "draw":
-    case "return-target":
-    case "rebuild":
-      if (view.phase === "rebuild") panel.append(el("p", `${view.rebuildLeft} draws remaining.`));
-      drawControls(view, panel);
-      break;
-    case "before": {
-      const isItem = CARDS[view.pending.kind].type === "item";
-      panel.append(cardChip(view.pending.kind, isItem ? "Private draw" : "Revealed character", "revealed"));
-      if (view.nomination) panel.append(el("p", `Nominated ${labelTower(view, view.nomination)}`));
-      panel.append(button(isItem ? "Keep item" : "Resolve placement", () => perform({ type: "resolve" }), "primary"));
-      itemControls(view, panel);
-      break;
-    }
-    case "inspect":
-      inspectionControls(view, panel);
-      break;
-    case "end":
-      panel.append(button("End turn", () => perform({ type: "end" }), "primary"));
-      itemControls(view, panel);
-      break;
-  }
+  if (chosenItem(view)) panel.append(button("Cancel item", () => choose(newChoice(), "deck"), "quiet",
+    "Deselect the item and return to the current turn options."));
 }
 
-function renderHand(view) {
-  const hand = get("hand");
-  hand.hidden = viewer === null || view.chooser === null || view.phase === "junction" || view.phase === "combine";
-  hand.replaceChildren();
-  if (hand.hidden) return;
-  const heading = el("div", "", "hand-heading");
-  heading.append(el("h2", "Private hand"), button("Hide", () => {
-    viewer = null;
-    render();
-  }, "quiet"));
-  hand.append(heading);
-  if (!view.hand.length) hand.append(el("p", "Empty", "muted"));
-  for (const card of view.hand) hand.append(cardChip(card.kind, CARDS[card.kind].timing === "before" ? "Before placement" : "End of turn"));
+function phaseHint(view) {
+  if (view.chooser === null) return "";
+  if (viewer === null) return `Pass to ${view.players[view.chooser].name} and click the deck.`;
+  const option = chosenItem(view);
+  if (option) return itemHint(option);
+  if (isDrawPhase(view)) {
+    if (view.nextType === "item") return "Click the highlighted deck to draw an item.";
+    if (!view.targets.length) return "No eligible tower. Skip this character draw.";
+    return choice.mark ? "Click the selected tower again to draw." : "Choose a highlighted tower before drawing.";
+  }
+  const hints = {
+    combine: choice.starter ? "Choose the other highlighted tower to combine." : "Choose a starting card to move, or keep your towers separate.",
+    junction: "Select a highlighted tower to split or join, then click again to confirm.",
+    before: "Choose a highlighted item, place the revealed card, or skip the item.",
+    end: "Play a highlighted item from your hand or end your turn.",
+    inspect: "Arrange the cards from the top of the deck on the left."
+  };
+  return hints[view.phase] ?? "";
 }
 
 function render() {
-  const view = game.view(viewer);
-  if (viewer !== view.chooser) viewer = null;
-  if (!view.targets.includes(nominated)) nominated = null;
+  const view = readView();
   const heading = view.winner ? `${view.players[view.winner.seat].name} wins`
     : view.phase === "exhausted" ? "No cards left"
-    : view.phase === "combine" || view.phase === "junction" ? `${view.players[view.chooser].name} chooses`
+    : ["combine", "junction"].includes(view.phase) ? `${view.players[view.chooser].name} chooses`
     : `${view.players[view.active].name}’s turn`;
   get("turn-heading").textContent = heading;
-  get("turn-phase").textContent = phases[view.phase];
+  get("turn-phase").textContent = view.phase === "rebuild" ? `Rebuild · ${view.rebuildLeft} draws left` : phases[view.phase];
+  get("turn-hint").textContent = phaseHint(view);
   renderPiles(view);
   renderBoard(view);
   renderActions(view);
   renderHand(view);
-  get("activity").replaceChildren(...view.log.slice(-18).toReversed().map(event => {
+  get("activity").replaceChildren(...view.log.toReversed().map(event => {
     const item = el("li", event.message);
     item.dataset.kind = event.type;
     return item;
   }));
+  return view;
 }
 
 setupInputs();
 get("setup-form").addEventListener("submit", start);
 get("new-game").addEventListener("click", () => {
-  if (playedGame && game.view().chooser !== null && !window.confirm("End this game and return to setup?")) return;
+  if (busy || (game.view().chooser !== null && !window.confirm("End this game and return to setup?"))) return;
   viewer = null;
   get("table").hidden = true;
   get("setup").hidden = false;

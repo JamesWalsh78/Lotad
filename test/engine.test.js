@@ -517,3 +517,23 @@ test("recycling uses physical discards and an empty custom deck ends gracefully"
   const empty = new ToadlGame({ counts: Object.fromEntries(Object.keys(CARDS).map(id => [id, 0])) });
   assert.equal(empty.view().phase, "exhausted");
 });
+
+test("deck details preserve item identity and expose exact character totals", () => {
+  const game = fixture({ deck: ["inspect", "return", "scruffle", "scruffle"] });
+  const initial = game.view().deckAvailability;
+  assert.deepEqual(initial, { characters: { scruffle: 2 }, itemCount: 2, possibleItems: ["inspect", "return"] });
+  step(game, { type: "draw" });
+  assert.deepEqual(game.view().deckAvailability, { ...initial, itemCount: 1 });
+  step(game, { type: "resolve" });
+  assert.deepEqual(game.view(1).deckAvailability, { ...initial, itemCount: 1 });
+  assert.deepEqual(game.view(1).hand, []);
+});
+
+test("collapse cues describe physical discards and clear on the next action", () => {
+  const game = fixture({ towers: [[[black, blue, black, white]]], deck: [brown, "inspect"] });
+  draw(game, a1);
+  assert.deepEqual(game.view().actionDiscards.map(card => [card.kind, card.tower]),
+    [[blue, a1], [black, a1], [white, a1], [brown, a1]]);
+  step(game, { type: "end" });
+  assert.deepEqual(game.view().actionDiscards, []);
+});

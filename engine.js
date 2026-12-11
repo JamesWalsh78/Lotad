@@ -1,8 +1,8 @@
-import { CARDS, CATALOG, DEFAULT_COUNTS, isRed } from "./cards.js";
+import { CARDS, CATALOG, DEFAULT_COUNTS, INSPECT_LIMIT, isRed } from "./cards.js";
 import {
   towerBoard, unit, openTower, placementPoints, winningTower, scoring, isLocked,
   placeCharacter, findPhysical, joinOptions, makeJunction, magneticTarget, detonate,
-  repellentTargets, repel, resetTowers
+  repellentTargets, repel, resetTowers, winningLine
 } from "./towers.js";
 
 const nextSeat = (state, seat = state.active) => (seat + 1) % state.players.length;
@@ -56,6 +56,7 @@ function initialState(names, startingPlayer) {
     junction: null,
     rebuildLeft: 0,
     winner: null,
+    winningLine: null,
     log: [],
     sequence: 0
   };
@@ -80,6 +81,7 @@ function checkWin(state) {
     const result = winningTower(player.board);
     if (!result) continue;
     state.winner = { seat: player.seat, ...result };
+    state.winningLine = winningLine(player.board, result);
     state.phase = "won";
     addLog(state, "victory", `${player.name} won with ${result.condition}.`, result.tower);
     break;
@@ -405,7 +407,7 @@ function playItem(state, action, random) {
 }
 
 function setInspectionOrder(state, ids) {
-  const top = state.deck.slice(0, 3);
+  const top = state.deck.slice(0, INSPECT_LIMIT);
   requireRule(Array.isArray(ids) && ids.length === top.length && new Set(ids).size === top.length &&
     ids.every(id => top.some(card => card.id === id)), "The new order must contain each inspected card exactly once.");
   state.deck.splice(0, top.length, ...ids.map(id => top.find(card => card.id === id)));
@@ -486,7 +488,7 @@ function privateActions(state) {
     hand: current(state).hand,
     pending: state.pending,
     items: availableItems(state),
-    inspection: state.phase === "inspect" ? state.deck.slice(0, 3) : []
+    inspection: state.phase === "inspect" ? state.deck.slice(0, INSPECT_LIMIT) : []
   };
 }
 
@@ -527,6 +529,7 @@ function publicView(state, viewer) {
     starter: state.starter,
     phase: state.phase,
     winner: state.winner,
+    winningLine: state.winningLine,
     deckSize: state.deck.length,
     nextType: next ? CARDS[next.kind].type : null,
     deckAvailability: deckAvailability(state),

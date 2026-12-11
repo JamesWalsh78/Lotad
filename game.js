@@ -1,21 +1,9 @@
-import { CARDS, CATALOG } from "./cards.js";
+import { CARDS, CATALOG, INSPECT_LIMIT } from "./cards.js";
 import { planComputerTurn } from "./computer.js";
 import { ToadlGame } from "./engine.js";
 import { animateTable, captureTable } from "./table-effects.js";
 
 const get = id => document.getElementById(id);
-const phases = {
-  combine: "Starting cards",
-  junction: "Sombribbit choice",
-  draw: "Draw",
-  before: "Before placement",
-  rebuild: "Rebuild draws",
-  inspect: "Inspect the deck",
-  end: "End of turn",
-  won: "Game complete",
-  exhausted: "Game complete"
-};
-
 let game;
 let viewer = null;
 let choice = newChoice();
@@ -141,9 +129,10 @@ function start(event) {
     inspection = [];
     get("setup").hidden = true;
     get("table").hidden = false;
-    get("table").querySelector(".activity").open = false;
+    document.body.classList.add("game-open");
     get("new-game").hidden = false;
-    render();
+    const view = render();
+    if (view.winner) showVictory(view);
     window.scrollTo(0, 0);
   } catch (error) {
     report(error.message);
@@ -208,6 +197,11 @@ async function applyAction(action, actor) {
     showDialog(impact.type === "conflict" ? "Tower collapsed" : "Explosion", impact.message,
       totalCards(after.actionDiscards));
   }
+  if (after.winner && !before.winner) {
+    const dialog = get("table-dialog");
+    if (dialog.open) dialog.addEventListener("close", () => showVictory(after), { once: true });
+    else showVictory(after);
+  }
   return after;
 }
 
@@ -250,13 +244,44 @@ function summaryCards(entries) {
 }
 
 function showDialog(title, description, entries) {
+  const dialog = get("table-dialog");
+  delete dialog.dataset.victory;
   get("dialog-title").textContent = title;
   const body = get("dialog-content");
   body.replaceChildren();
   if (description) body.append(el("p", description));
   if (entries?.length) body.append(summaryCards(entries));
-  if (!get("table-dialog").open) get("table-dialog").showModal();
+  if (!dialog.open) dialog.showModal();
   return body;
+}
+
+function showVictory(view) {
+  const { winner, winningLine } = view;
+  const body = showDialog(`${view.players[winner.seat].name} wins!`, winner.condition);
+  if (!winningLine) return;
+  get("table-dialog").dataset.victory = winningLine.theme;
+  const stage = el("div", "", "victory-stage");
+  const confetti = el("div", "", "victory-confetti");
+  confetti.setAttribute("aria-hidden", "true");
+  for (let index = 0; index < 12; index++) {
+    const particle = el("span");
+    particle.style.setProperty("--x", `${(index * 37) % 100}%`);
+    particle.style.setProperty("--y", `${-30 - (index * 29) % 150}px`);
+    particle.style.setProperty("--delay", `${(index % 5) * .06}s`);
+    confetti.append(particle);
+  }
+  const cards = el("div", "", "victory-cards");
+  cards.setAttribute("aria-label", "Winning cards");
+  for (const [index, entry] of winningLine.cards.entries()) {
+    const details = [entry.copy && `Copies ${CARDS[entry.copy].name}`,
+      entry.points && `+${entry.points} ${winningLine.theme}`].filter(Boolean).join(" · ");
+    const card = face(entry.kind, details, null, "victory-card");
+    card.style.setProperty("--delay", `${Math.min(index, 10) * .09}s`);
+    card.style.setProperty("--lean", index % 2 ? "12deg" : "-12deg");
+    cards.append(card);
+  }
+  stage.append(confetti, cards);
+  body.append(stage);
 }
 
 function showDeck(view) {
@@ -429,11 +454,9 @@ function face(kind, description, control, className = "") {
   card.dataset.kind = kind;
   card.title = hint;
   const art = el("span", "", "face-art");
-  const name = el("span", definition.name.toUpperCase(), "face-name face-name-top");
-  const bottom = el("span", definition.name.toUpperCase(), "face-name face-name-bottom");
-  bottom.setAttribute("aria-hidden", "true");
-  art.append(image(kind), name, bottom);
-  card.append(art);
+  card.dataset.colour = definition.colour?.toLowerCase() ?? "item";
+  art.append(image(kind));
+  card.append(art, el("span", definition.name.toUpperCase(), "face-name"));
   if (control) {
     card.classList.add("is-available");
     card.classList.toggle("is-armed", !!control.armed);
@@ -569,7 +592,7 @@ function itemHint(item) {
     repellent: "Select Repellent, then choose a highlighted blocker.",
     return: "Select Return, then click it again to draw a replacement for the original tower.",
     rebuild: "Select Rebuild, then click it again to clear your towers and begin the five draws.",
-    inspect: "Select Inspect, then click it again to view the top three available cards."
+    inspect: `Select Inspect, then click it again to view up to ${INSPECT_LIMIT} cards.`
   };
   return choiceText[item.kind];
 }
@@ -588,6 +611,7 @@ function selectItem(item, key) {
 function renderHand(view) {
   const hand = get("hand");
   hand.hidden = viewer === null || ["junction", "combine", "won", "exhausted"].includes(view.phase);
+  get("hand-closed").hidden = !hand.hidden;
   hand.replaceChildren();
   if (hand.hidden) return;
   const heading = el("div", "", "hand-heading");
@@ -601,7 +625,8 @@ function renderHand(view) {
   const cards = el("div", "", "hand-cards");
   cards.id = "hand-cards";
   cards.dataset.seat = viewer;
-  for (const entry of view.hand) {
+  const ordered = view.hand.toSorted((a, b) => CARDS[a.kind].name.localeCompare(CARDS[b.kind].name));
+  for (const entry of ordered) {
     const item = view.items.find(item => item.kind === entry.kind);
     const key = "item-" + entry.id;
     const armed = choice.item === entry.kind;
@@ -664,7 +689,8 @@ function renderActions(view, plan) {
   const panel = get("actions");
   panel.replaceChildren();
   if (view.winner) {
-    panel.append(el("p", `${view.players[view.winner.seat].name} wins with ${view.winner.condition}.`, "result"));
+    panel.append(button(`${view.players[view.winner.seat].name} wins · ${view.winner.condition}`, () => showVictory(view), "result",
+      "Show the winning cards and replay the celebration."));
     return;
   }
   if (view.phase === "exhausted") {
@@ -716,9 +742,10 @@ function phaseHint(view) {
   const option = chosenItem(view);
   if (option) return itemHint(option);
   if (isDrawPhase(view)) {
-    if (view.nextType === "item") return "Click the highlighted deck to draw an item.";
-    if (!view.targets.length) return "No eligible tower. Skip this character draw.";
-    return choice.mark ? "Click the selected tower again to draw." : "Choose a highlighted tower before drawing.";
+    const rebuild = view.phase === "rebuild" ? `Rebuild · ${view.rebuildLeft} draws left. ` : "";
+    if (view.nextType === "item") return rebuild + "Click the highlighted deck to draw an item.";
+    if (!view.targets.length) return rebuild + "No eligible tower. Skip this character draw.";
+    return rebuild + (choice.mark ? "Click the selected tower again to draw." : "Choose a highlighted tower before drawing.");
   }
   const hints = {
     combine: choice.starter ? "Choose the other highlighted tower to combine." : "Choose a starting card to move, or keep your towers separate.",
@@ -733,13 +760,9 @@ function phaseHint(view) {
 function render() {
   const view = readView();
   const plan = isComputer(view.chooser) ? planComputerTurn(game.view(view.chooser)) : null;
-  const heading = view.winner ? `${view.players[view.winner.seat].name} wins`
-    : view.phase === "exhausted" ? "No cards left"
-    : ["combine", "junction"].includes(view.phase) ? `${view.players[view.chooser].name} chooses`
-    : `${view.players[view.active].name}’s turn`;
-  get("turn-heading").textContent = heading;
-  get("turn-phase").textContent = view.phase === "rebuild" ? `Rebuild · ${view.rebuildLeft} draws left` : phases[view.phase];
-  get("turn-hint").textContent = phaseHint(view);
+  const hint = get("turn-hint");
+  hint.textContent = phaseHint(view);
+  hint.hidden = !hint.textContent;
   renderPiles(view);
   renderBoard(view, plan);
   renderActions(view, plan);
@@ -758,6 +781,7 @@ get("new-game").addEventListener("click", () => {
   if (busy || (game.view().chooser !== null && !window.confirm("End this game and return to setup?"))) return;
   viewer = null;
   get("table").hidden = true;
+  document.body.classList.remove("game-open");
   get("setup").hidden = false;
   get("new-game").hidden = true;
   report();

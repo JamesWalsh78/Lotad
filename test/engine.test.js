@@ -483,6 +483,18 @@ test("Inspect reads only two remaining cards, privately reorders them, and canno
   assert.deepEqual(empty.view(0).items, []);
 });
 
+test("Inspect privately reorders the first five cards and keeps the rest of the deck in place", () => {
+  const deck = [black, brown, white, green, blue, "repellent", "delivery"];
+  const game = fixture({ phase: "end", deck, hands: [["inspect"]] });
+  item(game, "inspect");
+  const inspected = game.view(0).inspection;
+  assert.deepEqual(inspected.map(card => card.kind), deck.slice(0, 5));
+  assert.deepEqual(game.view().inspection, []);
+  assert.deepEqual(game.view(1).inspection, []);
+  step(game, { type: "inspect", order: inspected.map(card => card.id).reverse() });
+  assert.deepEqual(game.snapshot().deck.map(card => card.kind), [...deck.slice(0, 5).reverse(), ...deck.slice(5)]);
+});
+
 test("Rebuild counts item draws within five and uses only own eligible towers", () => {
   const game = fixture({ phase: "end", towers: [[[green], [white]]], hands: [["rebuild"]],
     deck: ["revive", black, blue, black, white, brown] });
@@ -597,9 +609,41 @@ test("the computer chooses winning starter combinations and Sombribbit joins", (
   assert.equal(game.view().winner.condition, "Black 4");
 });
 
-test("the computer passes with Inspect in hand without looking at deck order", () => {
-  const game = fixture({ deck: [black, brown], hands: [["inspect"]], phase: "end" });
-  assert.ok(game.view(0).items.some(item => item.kind === "inspect"));
-  assert.deepEqual(planComputerTurn(game.view(0)).action, { type: "end" });
+test("the computer plays Inspect, then proposes a private five-card order that avoids an immediate loss", () => {
+  const game = fixture({ deck: [black, white, brown, "inspect", blue, "return"],
+    towers: [[], [["scrufford", black]]], hands: [["inspect"]], phase: "end" });
   assert.deepEqual(game.view(0).inspection, []);
+  const play = planComputerTurn(game.view(0));
+  assert.deepEqual(play.action, { type: "item", kind: "inspect" });
+  step(game, play.action);
+  assert.deepEqual(game.view(1).inspection, []);
+  const cards = game.view(0).inspection;
+  const order = planComputerTurn(game.view(0));
+  assert.equal(order.action.order.length, 5);
+  assert.notEqual(order.action.order[0], cards[0].id);
+  assert.match(order.title, /Reorder 5/);
+  assert.doesNotMatch(order.reason, /Scruffle|Toadl|Inspect|Foravore|Dullfin/);
+  step(game, order.action);
+  assert.equal(game.view().phase, "end");
+  assert.equal(game.snapshot().deck.at(-1).kind, "return");
+  assert.notEqual(game.snapshot().deck[0].kind, black);
 });
+
+for (const [label, base, drawKind, theme, expected] of [
+  ["Black", [black, black, black], black, "black", [[black, 1], [black, 1], [black, 1], [black, 1]]],
+  ["Brown", [brown, brown], "chowrex", "brown", [[brown, 1], [brown, 1], ["chowrex", 2]]],
+  ["White copy", [white, white, white, "shinyfin"], "glintine", "white",
+    [[white, 1], [white, 1], [white, 1], ["shinyfin", 2], ["glintine", 2, "shinyfin"]]],
+  ["Toadl", [blue], blue, "toadl", [[blue], [blue]]],
+  ["Toadl copy", [blue], "glintine", "toadl-glintine", [[blue], ["glintine", null, blue]]]
+]) {
+  test(`winning celebration includes only the eligible contributing cards for ${label}`, () => {
+    const game = fixture({ towers: [[["scrufford", green, ...base]]], deck: [drawKind] });
+    draw(game, a1);
+    const line = game.view().winningLine;
+    assert.equal(line.theme, theme);
+    const details = line.cards.map(card => card.copy ? [card.kind, card.points ?? null, card.copy]
+      : card.points ? [card.kind, card.points] : [card.kind]);
+    assert.deepEqual(details, expected);
+  });
+}

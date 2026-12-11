@@ -278,24 +278,38 @@ function emptyScores() {
   return { Black: 0, Brown: 0, White: 0, toadlPair: false, endsInToadl: false };
 }
 
-export function scoring(board, id) {
+export function scoring(board, id, trace = false) {
   const node = board.nodes[id];
   const scores = emptyScores();
+  const cards = trace ? { Black: [], Brown: [], White: [], toadl: [] } : null;
   for (const lower of node.lower) {
-    const below = scoring(board, lower);
-    for (const colour of POINT_COLOURS) scores[colour] += below[colour];
+    const below = scoring(board, lower, trace);
+    for (const colour of POINT_COLOURS) {
+      scores[colour] += below[colour];
+      if (cards) cards[colour].push(...below.cards[colour]);
+    }
+    if (cards && !cards.toadl.length) cards.toadl = below.cards.toadl;
     scores.toadlPair ||= below.toadlPair;
     scores.endsInToadl = below.endsInToadl;
   }
   for (const entry of node.cards) {
     if (negative.has(entry.kind)) {
-      for (const colour of POINT_COLOURS) scores[colour] = 0;
+      for (const colour of POINT_COLOURS) {
+        scores[colour] = 0;
+        if (cards) cards[colour] = [];
+      }
     }
     const points = CARDS[entry.copy ?? entry.kind];
-    if (POINT_COLOURS.includes(points.colour)) scores[points.colour] += points.value;
-    scores.toadlPair ||= scores.endsInToadl && (entry.kind === "toadl" || entry.copy === "toadl");
+    if (POINT_COLOURS.includes(points.colour)) {
+      scores[points.colour] += points.value;
+      if (cards) cards[points.colour].push({ kind: entry.kind, copy: entry.copy, points: points.value });
+    }
+    const pair = scores.endsInToadl && (entry.kind === "toadl" || entry.copy === "toadl");
+    if (pair && cards && !cards.toadl.length) cards.toadl = [{ kind: "toadl" }, { kind: entry.kind, copy: entry.copy }];
+    scores.toadlPair ||= pair;
     scores.endsInToadl = entry.kind === "toadl";
   }
+  if (cards) scores.cards = cards;
   return scores;
 }
 
@@ -307,4 +321,13 @@ export function winningTower(board) {
     if (colour) return { condition: `${colour} ${score[colour]}`, tower: node.id };
   }
   return null;
+}
+
+export function winningLine(board, { tower, condition }) {
+  const { cards } = scoring(board, tower, true);
+  if (condition === "Toadl pair") {
+    return { theme: cards.toadl.some(card => card.copy === "toadl") ? "toadl-glintine" : "toadl", cards: cards.toadl };
+  }
+  const colour = POINT_COLOURS.find(colour => condition.startsWith(colour));
+  return { theme: colour.toLowerCase(), cards: cards[colour] };
 }

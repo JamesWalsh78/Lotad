@@ -70,7 +70,7 @@ const lessons = [
   },
   {
     title: "Try a game",
-    text: "Choose Human or Computer for each seat in setup. Computer players propose moves from the visible board and the remaining card mix. Confirm each proposed action to see it happen.",
+    text: "Choose Human or Computer for each seat in setup. Computer players propose moves from the visible board and the remaining card mix. They can also use Inspect privately. Confirm each proposed action to see it happen.",
     examples: []
   }
 ];

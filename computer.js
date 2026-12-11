@@ -207,6 +207,13 @@ function endDecision(view, boards) {
         title: "Play Rebuild",
         reason: "The current towers have little scoring progress, so the extra draws are worth trying."
       });
+    } else if (item.kind === "inspect" && view.deckSize >= 2) {
+      options.push({
+        score: baseline + .06,
+        action: { type: "item", kind: "inspect" },
+        title: "Play Inspect",
+        reason: "Looking at up to five cards gives the computer a chance to leave a less favourable draw on top for the next player."
+      });
     }
   }
   const item = best(options);
@@ -214,8 +221,24 @@ function endDecision(view, boards) {
   return proposal({ type: "end" }, "End the turn", "Keep the remaining items for later and pass clockwise.");
 }
 
-// This policy accepts the same unordered counts and visible board that a player sees.
-// It neither receives the deck sequence nor chooses Inspect to learn it.
+function inspectDecision(view, boards) {
+  const successor = (view.chooser + 1) % boards.length;
+  const neighbour = (successor + 1) % boards.length;
+  const targets = [successor, neighbour].flatMap(seat =>
+    placementPoints(boards[seat].board).filter(openTower).map(node => node.id));
+  const currentValue = value(boards, successor);
+  const rated = view.inspection.map(card => {
+    const score = CARDS[card.kind].type === "item" ? currentValue + .08 : targets.length
+      ? Math.max(...targets.map(target => previewPlacement(boards, target, card.kind, successor)))
+      : currentValue;
+    return { id: card.id, score };
+  });
+  const order = rated.sort((a, b) => a.score - b.score).map(card => card.id);
+  return proposal({ type: "inspect", order }, `Reorder ${order.length} inspected ${order.length === 1 ? "card" : "cards"}`,
+    "The computer moves the draw it estimates is least helpful to the next player to the top. The inspected cards stay private.");
+}
+
+// The order is visible to the computer only while resolving its own Inspect action.
 export function planComputerTurn(view) {
   const boards = publicBoards(view);
   switch (view.phase) {
@@ -234,6 +257,8 @@ export function planComputerTurn(view) {
       return drawDecision(view, boards);
     case "before":
       return beforeDecision(view, boards);
+    case "inspect":
+      return inspectDecision(view, boards);
     case "end":
       return endDecision(view, boards);
     default:

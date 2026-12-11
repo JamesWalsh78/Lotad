@@ -345,12 +345,13 @@ h2 {
     padding: .3rem;
     border: 1px solid #aab985;
     border-radius: .35rem;
-    background: var(--green);
+    background: var(--green) url("assets/rules/card-back.jpg") center / cover;
     color: var(--accent);
     font-size: .75rem;
     font-weight: 700;
+    text-shadow: 0 0 .25rem #000, 0 1px .12rem #000;
 }
-.tutorial-back.item-back { background: #875638; color: #fff3e2; }
+.tutorial-back.item-back { filter: grayscale(1); color: #fff; }
 .tutorial-controls {
     display: flex;
     align-items: center;

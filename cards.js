@@ -23,7 +23,7 @@ const items = [
   ["revive", "Revive", 3, "end", "Bring back one physical character discarded from your own tower during this turn’s resolution. Return it to an eligible origin tower and resolve its ability again."],
   ["rebuild", "Rebuild", 2, "end", "Discard all your towers and restore two empty ones. Take up to five draws, placing characters on your own towers and keeping drawn items."],
   ["delivery", "Delivery", 1, "before", "If you nominated your own tower, send the revealed character to any eligible tower. Delivery gives no retaliation right."],
-  ["inspect", "Inspect", 1, "end", "Privately look at up to three cards from the top of the deck and return them in any order. Use only cards still in the deck."]
+  ["inspect", "Inspect", 1, "end", "Privately look at up to five cards from the top of the deck and place them back in any order. Use only cards still in the deck."]
 ];
 
 export const CATALOG = Object.freeze([
@@ -40,3 +40,4 @@ export const DEFAULT_COUNTS = Object.freeze(Object.fromEntries(CATALOG.map(card 
 export const isRed = id => CARDS[id]?.colour === "Red";
 export const POINT_COLOURS = Object.freeze(["Black", "Brown", "White"]);
 export const WIN_POINTS = Object.freeze({ Black: 4, Brown: 4, White: 7 });
+export const INSPECT_LIMIT = 5;

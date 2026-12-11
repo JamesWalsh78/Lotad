@@ -46,25 +46,22 @@
         </section>
 
         <section id="table" hidden aria-label="Toadl game">
-            <div class="turn-bar">
-                <div>
-                    <h1 id="turn-heading"></h1>
-                    <p id="turn-phase"></p>
-                </div>
-                <p id="turn-hint" aria-live="polite"></p>
-            </div>
+            <aside class="activity" aria-labelledby="activity-title">
+                <h2 id="activity-title">Activity</h2>
+                <ol id="activity" tabindex="0" aria-label="Game activity, newest first"></ol>
+            </aside>
             <div class="table-layout" id="play-area">
                 <div id="board" class="board" aria-label="Player towers"></div>
                 <section class="table-center" aria-label="Shared deck, discard and turn options">
+                    <p id="turn-hint" aria-live="polite"></p>
                     <div class="piles" id="piles"></div>
                     <div id="actions" class="actions" aria-label="Current decision"></div>
                 </section>
             </div>
-            <section id="hand" class="hand" aria-label="Private item hand" hidden></section>
-            <details class="activity">
-                <summary>Activity log</summary>
-                <ol id="activity"></ol>
-            </details>
+            <aside class="hand-side" aria-label="Active player’s hand">
+                <p id="hand-closed" class="hand-closed">Private hand</p>
+                <section id="hand" class="hand" aria-label="Private item hand" hidden></section>
+            </aside>
         </section>
         <p id="game-error" class="error" role="alert" hidden></p>
     </main>

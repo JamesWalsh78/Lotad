@@ -1,4 +1,5 @@
 import { CARDS, CATALOG } from "./cards.js";
+import { planComputerTurn } from "./computer.js";
 import { ToadlGame } from "./engine.js";
 import { animateTable, captureTable } from "./table-effects.js";
 
@@ -8,7 +9,6 @@ const phases = {
   junction: "Sombribbit choice",
   draw: "Draw",
   before: "Before placement",
-  "return-target": "Return replacement",
   rebuild: "Rebuild draws",
   inspect: "Inspect the deck",
   end: "End of turn",
@@ -21,6 +21,9 @@ let viewer = null;
 let choice = newChoice();
 let inspection = [];
 let busy = false;
+let computers = new Set();
+
+const isComputer = seat => computers.has(seat);
 
 function newChoice() {
   return { item: null, mark: null, starter: null, revive: null };
@@ -80,7 +83,15 @@ function setupInputs() {
     input.value = `Player ${seat + 1}`;
     input.maxLength = 36;
     input.autocomplete = "off";
-    get("player-names").append(field(`Player ${seat + 1} name`, input));
+    const controller = el("select");
+    for (const type of ["Human", "Computer"]) {
+      const option = el("option", type);
+      option.value = type.toLowerCase();
+      controller.append(option);
+    }
+    const row = el("div", "", "seat-fields");
+    row.append(field(`Player ${seat + 1} name`, input), field(`Player ${seat + 1} control`, controller));
+    get("player-names").append(row);
   }
   for (const [type, label] of [["character", "Characters"], ["item", "Items"]]) {
     const section = el("section");
@@ -122,6 +133,8 @@ function start(event) {
   const starter = (Number(storage("toadl-next-starter")) || 0) % names.length;
   try {
     game = new ToadlGame({ names, counts, startingPlayer: starter });
+    const controls = [...get("player-names").querySelectorAll("select")].slice(0, names.length);
+    computers = new Set(controls.flatMap((control, seat) => control.value === "computer" ? [seat] : []));
     storage("toadl-next-starter", (starter + 1) % names.length);
     viewer = null;
     choice = newChoice();
@@ -182,10 +195,10 @@ function choose(changes, focus) {
   focusChoice(focus);
 }
 
-async function applyAction(action) {
+async function applyAction(action, actor) {
   const before = readView();
   const geometry = captureTable();
-  game.act({ ...action, player: viewer });
+  game.act({ ...action, player: actor });
   choice = newChoice();
   const after = render();
   await animateTable(before, after, geometry, action);
@@ -198,17 +211,19 @@ async function applyAction(action) {
   return after;
 }
 
-async function perform(action) {
+async function perform(action, actor = viewer) {
   if (busy) return;
   busy = true;
   get("table").setAttribute("aria-busy", "true");
   report();
   try {
-    let after = await applyAction(action);
-    if (action.type === "draw" && after.phase === "before" && !after.items.length) {
-      after = await applyAction({ type: "resolve" });
+    let after = await applyAction(action, actor);
+    if (!isComputer(actor) && action.type === "draw" && after.phase === "before" && !after.items.length) {
+      after = await applyAction({ type: "resolve" }, actor);
     }
-    if (viewer === null && after.chooser !== null && !get("table-dialog").open) focusChoice("deck");
+    if (viewer === null && after.chooser !== null && !get("table-dialog").open) {
+      focusChoice(isComputer(after.chooser) ? "confirm-computer" : "deck");
+    }
   } catch (error) {
     report(error.message);
   } finally {
@@ -257,12 +272,17 @@ function showDeck(view) {
 }
 
 function shouldUseDeck(view) {
-  return view.chooser !== null && (viewer === null || (isDrawPhase(view) && view.nextType === "item"));
+  return view.chooser !== null && !isComputer(view.chooser) &&
+    (viewer === null || (isDrawPhase(view) && view.nextType === "item"));
 }
 
 function useDeck() {
   if (busy) return;
   const view = readView();
+  if (isComputer(view.chooser)) {
+    showDeck(view);
+    return;
+  }
   if (viewer === null && view.chooser !== null) {
     viewer = view.chooser;
     choice = newChoice();
@@ -277,7 +297,7 @@ function useDeck() {
 }
 
 function renderPiles(view) {
-  const waiting = viewer === null && view.chooser !== null;
+  const waiting = viewer === null && view.chooser !== null && !isComputer(view.chooser);
   const next = { character: "Character", item: "Item" };
   const deckHint = waiting ? `Pass to ${view.players[view.chooser].name}. Click to ${isDrawPhase(view) && view.nextType === "item"
     ? "begin their turn and draw the next item" : "begin their decision"}.`
@@ -311,7 +331,7 @@ function renderPiles(view) {
 }
 
 function isDrawPhase(view) {
-  return ["draw", "return-target", "rebuild"].includes(view.phase);
+  return view.phase === "draw" || view.phase === "rebuild";
 }
 
 function chosenItem(view) {
@@ -408,7 +428,12 @@ function face(kind, description, control, className = "") {
     : el("div", "", `card-face ${className}`);
   card.dataset.kind = kind;
   card.title = hint;
-  card.append(image(kind), el("span", definition.name, "face-name"));
+  const art = el("span", "", "face-art");
+  const name = el("span", definition.name.toUpperCase(), "face-name face-name-top");
+  const bottom = el("span", definition.name.toUpperCase(), "face-name face-name-bottom");
+  bottom.setAttribute("aria-hidden", "true");
+  art.append(image(kind), name, bottom);
+  card.append(art);
   if (control) {
     card.classList.add("is-available");
     card.classList.toggle("is-armed", !!control.armed);
@@ -419,9 +444,10 @@ function face(kind, description, control, className = "") {
   return card;
 }
 
-function towerSegment(view, player, node) {
+function towerSegment(view, player, node, proposedTower) {
   const box = el("section", "", "tower");
   box.dataset.tower = node.id;
+  if (node.id === proposedTower) box.classList.add("computer-target");
   const action = towerAction(view, player.seat, node.id);
   if (action) {
     box.classList.add("is-available");
@@ -482,20 +508,11 @@ const places = {
   4: ["south", "west", "north", "east"]
 };
 
-function handFan(view, player) {
-  const item = chosenItem(view);
-  const options = item?.kind === "delivery" ? item.seats : null;
-  const canDeliver = options?.includes(player.seat);
-  const action = canDeliver && confirmed(`player-${player.seat}`, "Deliver",
-    `send the drawn item privately to ${player.name}.`, { type: "item", kind: "delivery", seat: player.seat });
-  const fan = action ? button("", action.activate, "hand-fan is-available", action.hint) : el("div", "", "hand-fan");
+function handFan(player) {
+  const fan = el("div", "", "hand-fan");
   fan.id = `hand-seat-${player.seat}`;
-  fan.title = action?.hint ?? `${player.name} has ${player.handSize} private item cards.`;
-  fan.setAttribute("aria-label", action ? action.hint : fan.title);
-  if (action) {
-    fan.dataset.focus = action.key;
-    fan.classList.toggle("is-armed", action.armed);
-  }
+  fan.title = `${player.name} has ${player.handSize} private item cards.`;
+  fan.setAttribute("aria-label", fan.title);
   const cards = el("span", "", "fan-cards");
   cards.setAttribute("aria-hidden", "true");
   const visible = Math.min(player.handSize, 7);
@@ -505,16 +522,18 @@ function handFan(view, player) {
     cards.append(back);
   }
   if (visible) fan.append(cards);
-  if (!visible || player.handSize > visible || action) {
-    fan.append(el("span", action ? action.label : player.handSize > visible ? `+${player.handSize - visible}` : "Empty hand", "fan-label"));
+  if (!visible || player.handSize > visible) {
+    fan.append(el("span", visible ? `+${player.handSize - visible}` : "Empty hand", "fan-label"));
   }
   return fan;
 }
 
-function renderBoard(view) {
+function renderBoard(view, plan) {
   const board = get("board");
   const focus = view.chooser ?? view.active;
   const count = view.players.length;
+  const proposedTower = plan?.action.target ?? (plan?.action.type === "resolve" ? view.nomination :
+    plan?.action.type === "junction" ? view.junction.tower : null);
   get("play-area").dataset.players = count;
   const players = [...view.players].sort((a, b) => (a.seat - focus + count) % count - (b.seat - focus + count) % count);
   board.replaceChildren(...players.map((player, index) => {
@@ -523,14 +542,16 @@ function renderBoard(view) {
     panel.dataset.position = places[count][index];
     if (player.seat === focus) panel.classList.add("front");
     const header = el("div", "", "player-header");
-    header.append(el("h2", player.name), handFan(view, player));
+    const name = el("h2", player.name);
+    if (isComputer(player.seat)) name.append(el("span", "Computer", "computer-tag"));
+    header.append(name, handFan(player));
     panel.append(header);
     const components = el("div", "", "components");
     for (const group of getGroups(player)) {
       const connected = el("div", "", group.length === 1 ? "structure" : "structure connected");
       for (const tier of group) {
         const row = el("div", "", "structure-tier");
-        for (const node of tier) row.append(towerSegment(view, player, node));
+        for (const node of tier) row.append(towerSegment(view, player, node, proposedTower));
         connected.append(row);
       }
       components.append(connected);
@@ -543,10 +564,10 @@ function renderBoard(view) {
 function itemHint(item) {
   const choiceText = {
     switch: "Select Switch, then choose one of your highlighted towers.",
-    delivery: item.seats ? "Select Delivery, then choose a highlighted player’s hand." : "Select Delivery, then choose a highlighted tower.",
+    delivery: "Select Delivery, then choose a highlighted tower.",
     revive: "Select Revive, then select a recent discard and its original tower.",
     repellent: "Select Repellent, then choose a highlighted blocker.",
-    return: "Select Return, then click it again to discard and replace the draw.",
+    return: "Select Return, then click it again to draw a replacement for the original tower.",
     rebuild: "Select Rebuild, then click it again to clear your towers and begin the five draws.",
     inspect: "Select Inspect, then click it again to view the top three available cards."
   };
@@ -555,7 +576,7 @@ function itemHint(item) {
 
 function selectItem(item, key) {
   if (busy) return;
-  if (choice.item === item.kind && !item.targets && !item.seats) {
+  if (choice.item === item.kind && !item.targets) {
     perform({ type: "item", kind: item.kind });
     return;
   }
@@ -584,7 +605,7 @@ function renderHand(view) {
     const item = view.items.find(item => item.kind === entry.kind);
     const key = "item-" + entry.id;
     const armed = choice.item === entry.kind;
-    const hint = !item ? "" : !armed ? itemHint(item) : item.targets || item.seats
+    const hint = !item ? "" : !armed ? itemHint(item) : item.targets
       ? `Deselect ${CARDS[entry.kind].name} and return to your other choices.`
       : `Click again to play ${CARDS[entry.kind].name}.`;
     const control = item && { key, hint, armed, activate: () => selectItem(item, key) };
@@ -639,7 +660,7 @@ function reviveCards(view, panel) {
   panel.append(row);
 }
 
-function renderActions(view) {
+function renderActions(view, plan) {
   const panel = get("actions");
   panel.replaceChildren();
   if (view.winner) {
@@ -648,6 +669,22 @@ function renderActions(view) {
   }
   if (view.phase === "exhausted") {
     panel.append(el("p", "The deck and discard pile are empty.", "result"));
+    return;
+  }
+  if (plan) {
+    const explanation = el("section", "", "computer-proposal");
+    explanation.setAttribute("aria-live", "polite");
+    if (view.pending) {
+      const draw = face(view.pending.kind, "Computer’s revealed draw", null, "revealed");
+      draw.id = "reveal-card";
+      explanation.append(draw);
+    }
+    explanation.append(el("h2", plan.title), el("p", plan.reason));
+    const confirm = button("Confirm computer action", () => perform(plan.action, view.chooser), "primary",
+      `Confirm this step. ${plan.title}.`);
+    confirm.dataset.focus = "confirm-computer";
+    explanation.append(confirm);
+    panel.append(explanation);
     return;
   }
   if (viewer === null) return;
@@ -674,6 +711,7 @@ function renderActions(view) {
 
 function phaseHint(view) {
   if (view.chooser === null) return "";
+  if (isComputer(view.chooser)) return `Review and confirm ${view.players[view.chooser].name}’s next action.`;
   if (viewer === null) return `Pass to ${view.players[view.chooser].name} and click the deck.`;
   const option = chosenItem(view);
   if (option) return itemHint(option);
@@ -694,6 +732,7 @@ function phaseHint(view) {
 
 function render() {
   const view = readView();
+  const plan = isComputer(view.chooser) ? planComputerTurn(game.view(view.chooser)) : null;
   const heading = view.winner ? `${view.players[view.winner.seat].name} wins`
     : view.phase === "exhausted" ? "No cards left"
     : ["combine", "junction"].includes(view.phase) ? `${view.players[view.chooser].name} chooses`
@@ -702,8 +741,8 @@ function render() {
   get("turn-phase").textContent = view.phase === "rebuild" ? `Rebuild · ${view.rebuildLeft} draws left` : phases[view.phase];
   get("turn-hint").textContent = phaseHint(view);
   renderPiles(view);
-  renderBoard(view);
-  renderActions(view);
+  renderBoard(view, plan);
+  renderActions(view, plan);
   renderHand(view);
   get("activity").replaceChildren(...view.log.toReversed().map(event => {
     const item = el("li", event.message);

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CARDS, CATALOG } from "../cards.js";
+import { planComputerTurn } from "../computer.js";
 import { ToadlGame } from "../engine.js";
 
 const names = ["Ada", "Bo", "Cam", "Dee"];
@@ -254,7 +255,7 @@ test("joining preserves opposite lower colours and conflict restores both origin
   assert.deepEqual(discard(game), ["sombribbit", brown, black]);
 });
 
-test("split paths score the shared lower cards once; conflicts can close both branches", () => {
+test("a split conflict locks only its branch and discards Sombribbit after the second branch falls", () => {
   const game = fixture({ towers: [[["scrufford"], [white]]], deck: [
     "sombribbit", "inspect", black, "inspect", black, "inspect", brown, "inspect", brown
   ] });
@@ -269,15 +270,20 @@ test("split paths score the shared lower cards once; conflicts can close both br
   nextAda(game);
   draw(game, left);
   assert.equal(tower(game, left).closed, true);
+  assert.deepEqual(kinds(game, left), []);
   assert.deepEqual(kinds(game, right), [black]);
+  assert.deepEqual(kinds(game, a1), ["scrufford"]);
+  assert.deepEqual(discard(game), [black, brown]);
   nextAda(game);
   assert.equal(game.view().targets.includes(left), false);
+  assert.throws(() => step(game, { type: "draw", target: left }), /eligible/);
+  assert.ok(game.view().targets.includes(right));
   draw(game, right);
   assert.equal(tower(game, left), undefined);
   assert.equal(tower(game, right), undefined);
   assert.deepEqual(kinds(game, a1), ["scrufford"]);
   assert.deepEqual(kinds(game, a2), [white]);
-  assert.ok(discard(game).includes("sombribbit"));
+  assert.deepEqual(discard(game), [black, brown, black, brown, "sombribbit"]);
 });
 
 for (const [structureType, red, targetMode, first, second] of [
@@ -400,7 +406,7 @@ test("a surviving split branch keeps the master unavailable to Revive", () => {
 
 test("Switch can lead to a conflict but Revive cannot be played afterward", () => {
   const game = fixture({ towers: [[[], [black]]], deck: [brown], hands: [["switch", "revive"]] });
-  step(game, { type: "draw", target: b1 });
+  step(game, { type: "draw", target: a1 });
   item(game, "switch", { target: a2 });
   assert.deepEqual(kinds(game, a2), []);
   assert.throws(() => item(game, "revive", { id: game.view().discard.at(-1).id, target: a2 }), /unavailable/);
@@ -418,33 +424,49 @@ test("Return discards the first draw and a replacement item goes to hand private
   assert.equal(game.view().log.some(event => event.message.includes("Inspect")), false);
 });
 
-test("Return on an item requires own nomination before the replacement character is revealed", () => {
-  const game = fixture({ deck: ["inspect", black], hands: [["return"]] });
-  step(game, { type: "draw" });
-  assert.equal(game.view().pending, null);
-  assert.equal(game.view(0).pending.kind, "inspect");
+test("Return immediately places a replacement character on the original nominated tower", () => {
+  const game = fixture({ deck: [brown, black, white], hands: [["return", "switch"]] });
+  step(game, { type: "draw", target: a2 });
   item(game, "return");
-  assert.equal(game.view().phase, "return-target");
-  assert.deepEqual(game.view().targets, [a1, a2]);
-  assert.throws(() => draw(game, b1), /eligible/);
-  draw(game, a1);
-  assert.deepEqual(kinds(game, a1), [black]);
+  assert.equal(game.view().phase, "end");
+  assert.equal(game.view().nomination, a2);
+  assert.equal(game.view().finalDestination, a2);
+  assert.deepEqual(kinds(game, a1), []);
+  assert.deepEqual(kinds(game, a2), [black]);
+  assert.deepEqual(discard(game), ["return", brown]);
+  assert.equal(game.view().deckSize, 1);
+  assert.throws(() => item(game, "switch", { target: a1 }), /unavailable/);
 });
 
-test("Delivery handles non-neighbours and privately delivers items without retaliation", () => {
-  const game = fixture({ players: 4, deck: [black, "inspect", black], hands: [["delivery"], ["delivery"]] });
-  step(game, { type: "draw", target: b1 });
+test("Delivery can send a character from an own nomination to a non-neighbour without retaliation", () => {
+  const game = fixture({ players: 4, deck: [black, "inspect"], hands: [["delivery"]] });
+  step(game, { type: "draw", target: a1 });
   item(game, "delivery", { target: c1 });
   assert.deepEqual(kinds(game, c1), [black]);
   step(game, { type: "end" });
   assert.equal(game.view().retaliation, null);
-  step(game, { type: "draw" });
-  item(game, "delivery", { seat: 2 });
-  assert.equal(game.view().players[2].handSize, 1);
-  assert.deepEqual(game.view(2).hand, []);
+});
+
+test("every pre-placement item is blocked when forcing, retaliating or drawing an item", () => {
+  const items = ["switch", "return", "delivery"];
+  const game = fixture({ players: 3, deck: [black, black, "inspect", white], hands: [items, items, items] });
+  const verifyBlocked = () => {
+    assert.deepEqual(game.view(game.view().chooser).items, []);
+    for (const kind of items) assert.throws(() => item(game, kind, { target: a2 }), /unavailable/);
+  };
+  step(game, { type: "draw", target: b1 });
+  verifyBlocked();
+  step(game, { type: "resolve" });
   step(game, { type: "end" });
-  assert.deepEqual(game.view(2).hand.map(card => card.kind), ["inspect"]);
-  assert.equal(game.view().log.some(event => event.message.includes("Inspect")), false);
+  assert.ok(game.view().targets.includes(a1));
+  step(game, { type: "draw", target: a1 });
+  verifyBlocked();
+  step(game, { type: "resolve" });
+  step(game, { type: "end" });
+  step(game, { type: "draw" });
+  verifyBlocked();
+  step(game, { type: "resolve" });
+  assert.equal(game.view(2).hand.at(-1).kind, "inspect");
 });
 
 test("Inspect reads only two remaining cards, privately reorders them, and cannot recycle", () => {
@@ -536,4 +558,48 @@ test("collapse cues describe physical discards and clear on the next action", ()
     [[blue, a1], [black, a1], [white, a1], [brown, a1]]);
   step(game, { type: "end" });
   assert.deepEqual(game.view().actionDiscards, []);
+});
+
+test("the computer uses character frequencies and makes the same plan after hidden deck reordering", () => {
+  const towers = [[["scrufford", black], ["chowrex", brown]]];
+  const blackHeavy = fixture({ towers, deck: [black, black, black, brown] });
+  const reordered = fixture({ towers, deck: [brown, black, black, black] });
+  const brownHeavy = fixture({ towers, deck: [black, brown, brown, brown] });
+  const before = blackHeavy.snapshot();
+  const first = planComputerTurn(blackHeavy.view(0));
+  assert.equal(first.action.target, a1);
+  assert.equal(planComputerTurn(reordered.view(0)).action.target, a1);
+  assert.equal(planComputerTurn(brownHeavy.view(0)).action.target, a2);
+  assert.match(first.reason, /75% chance of an immediate win/);
+  assert.deepEqual(blackHeavy.snapshot(), before);
+});
+
+test("the computer avoids giving an opponent a winning placement", () => {
+  const game = fixture({ towers: [[], [["scrufford", black]]], deck: [black] });
+  const decision = planComputerTurn(game.view(0));
+  assert.ok([a1, a2].includes(decision.action.target));
+  step(game, decision.action);
+  assert.equal(game.view().phase, "before");
+  assert.equal(planComputerTurn(game.view(0)).action.type, "resolve");
+});
+
+test("the computer chooses winning starter combinations and Sombribbit joins", () => {
+  const starter = new ToadlGame({ deckOrder: ["scrufford", "scrufford", white, green, black] });
+  const combine = planComputerTurn(starter.view(0));
+  assert.equal(combine.action.type, "combine");
+  step(starter, combine.action);
+  assert.equal(starter.view().winner.condition, "Black 4");
+  const game = fixture({ towers: [[["scrufford"], ["scrufford"]]], deck: ["sombribbit"] });
+  draw(game, a1);
+  const join = planComputerTurn(game.view(0));
+  assert.deepEqual(join.action, { type: "junction", mode: "join", target: a2 });
+  step(game, join.action);
+  assert.equal(game.view().winner.condition, "Black 4");
+});
+
+test("the computer passes with Inspect in hand without looking at deck order", () => {
+  const game = fixture({ deck: [black, brown], hands: [["inspect"]], phase: "end" });
+  assert.ok(game.view(0).items.some(item => item.kind === "inspect"));
+  assert.deepEqual(planComputerTurn(game.view(0)).action, { type: "end" });
+  assert.deepEqual(game.view(0).inspection, []);
 });

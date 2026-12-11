@@ -27,7 +27,7 @@
                 <p>Build towers, force tricky draws onto your neighbour and keep your best cards in play. Two to four players share one deck. Race to a Black, Brown or White score, or bring two Toadls together.</p>
                 <div class="hero-actions">
                     <a class="primary-action" href="game.html">Play game <span aria-hidden="true">→</span></a>
-                    <a href="#basic-game">Learn the rules</a>
+                    <a href="#tutorial">Take the tutorial</a>
                 </div>
             </div>
             <div class="hero-art" aria-hidden="true">
@@ -41,6 +41,7 @@
             <nav class="contents" aria-labelledby="contents-title">
                 <p id="contents-title">On this page</p>
                 <ul>
+                    <li><a href="#tutorial">Quick tutorial</a></li>
                     <li><a href="#basic-game">Setup and turns</a></li>
                     <li><a href="#winning">Winning</a></li>
                     <li><a href="#advanced-game">Tower mechanics</a></li>
@@ -52,13 +53,26 @@
             </nav>
 
             <div class="guide-content">
+                <section id="tutorial" aria-labelledby="tutorial-title">
+                    <h2 id="tutorial-title">Quick tutorial</h2>
+                    <p class="section-intro">Click through the basics, from dealing the first card to winning a game.</p>
+                    <div class="tutorial" role="region" aria-label="Toadl basics slideshow">
+                        <div id="tutorial-slide" class="tutorial-slide" aria-live="polite"></div>
+                        <div class="tutorial-controls">
+                            <button type="button" id="tutorial-previous" aria-controls="tutorial-slide">Previous</button>
+                            <span id="tutorial-count"></span>
+                            <button type="button" id="tutorial-next" aria-controls="tutorial-slide">Next</button>
+                        </div>
+                    </div>
+                </section>
+
                 <section id="basic-game" aria-labelledby="basic-title">
                     <h2 id="basic-title">Setup and turns</h2>
                     <p class="section-intro">Play on one device and pass it between decisions. Tower cards and discard are public. Item identities are visible only to the player taking their turn.</p>
                     <div class="rule-list">
                         <div class="rule">
                             <h3>Set up</h3>
-                            <p>Choose two to four player names and start with the standard deck of 41 characters and 22 items. You can change each quantity before starting. The win conditions stay the same.</p>
+                            <p>Choose two to four seats and set each player to Human or Computer. The standard deck contains 41 characters and 22 items. You can change each quantity before starting. The win conditions stay the same.</p>
                             <p>Each player starts with an empty item hand and two towers. Deal one character onto each tower, completing both placements for one player before moving clockwise. Red cards explode as soon as they are dealt and can only find magnets already in play.</p>
                         </div>
                         <div class="rule">
@@ -70,7 +84,7 @@
                             <h3>Take your turn</h3>
                             <ol>
                                 <li>Check the next card’s type. For a character, nominate an eligible tower before you reveal the card.</li>
-                                <li>Draw once. You can play an eligible pre-placement item after viewing the draw. Resolve magnetism, placement, abilities and conflicts. Items normally go into your private hand.</li>
+                                <li>Draw once. If you nominated your own tower, you can play an eligible pre-placement item after viewing the character. Resolve magnetism, placement, abilities and conflicts. Item draws go into your private hand.</li>
                                 <li>You may play an eligible end-of-turn item if you have yet to use one. Then play passes clockwise.</li>
                             </ol>
                             <p>Skip a character draw only when every legal destination is locked or unavailable. Item draws need no tower. When a draw needs an empty deck, shuffle the shared discard into it.</p>
@@ -126,7 +140,7 @@
                 <section id="item-timing" aria-labelledby="timing-title">
                     <h2 id="timing-title">Items and timing</h2>
                     <div class="rule-list">
-                        <div class="rule"><h3>Before placement</h3><p>Use <a href="#switch">Switch</a>, <a href="#return">Return</a> or <a href="#delivery">Delivery</a> after viewing the draw and before resolving the card or any magnetic attraction. Return and Delivery also work on a drawn item. Use a copy already in your hand.</p></div>
+                        <div class="rule"><h3>Before placement</h3><p>When you nominate your own tower, you may use <a href="#switch">Switch</a>, <a href="#return">Return</a> or <a href="#delivery">Delivery</a> from your hand after revealing the character. When you force or retaliate, resolve the character directly. Return immediately draws a replacement for the original nomination. A replacement item goes into your hand.</p></div>
                         <div class="rule"><h3>End of turn</h3><p>Use <a href="#revive">Revive</a>, <a href="#rebuild">Rebuild</a>, <a href="#inspect">Inspect</a> or <a href="#repellent">Repellent</a> after resolving or skipping the ordinary draw. A newly drawn item can be used at this point if its timing allows.</p></div>
                     </div>
                     <aside class="example"><p><strong>One item action per turn.</strong> Item use is optional, on your turn only, with no hand limit. Two Repellents spent together remove one stronger blocker as a single action.</p></aside>

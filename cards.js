@@ -18,11 +18,11 @@ const characters = [
 
 const items = [
   ["repellent", "Repellent", 6, "end", "Remove one Gruffnut or Minimite from your towers. Spend two together as Max Repellent to remove one Crackorn or Magmax. Resolve exposed conflict and scoring immediately."],
-  ["return", "Return", 5, "before", "Discard the revealed draw and take the next card. Keep the original nominated tower for a character replacement. After returning an item, choose an eligible tower of your own before revealing a character replacement."],
-  ["switch", "Switch", 4, "before", "Redirect a revealed character to a different eligible tower of your own before its effects resolve."],
+  ["return", "Return", 5, "before", "If you nominated your own tower, discard the revealed character and draw again immediately. Play a replacement character on the original nominated tower, or keep a replacement item in your hand."],
+  ["switch", "Switch", 4, "before", "If you nominated your own tower, redirect the revealed character to a different eligible tower of your own."],
   ["revive", "Revive", 3, "end", "Bring back one physical character discarded from your own tower during this turn’s resolution. Return it to an eligible origin tower and resolve its ability again."],
   ["rebuild", "Rebuild", 2, "end", "Discard all your towers and restore two empty ones. Take up to five draws, placing characters on your own towers and keeping drawn items."],
-  ["delivery", "Delivery", 1, "before", "Send a revealed character to any eligible tower, or send the drawn item privately to another player’s hand. Delivery gives no retaliation right."],
+  ["delivery", "Delivery", 1, "before", "If you nominated your own tower, send the revealed character to any eligible tower. Delivery gives no retaliation right."],
   ["inspect", "Inspect", 1, "end", "Privately look at up to three cards from the top of the deck and return them in any order. Use only cards still in the deck."]
 ];
 

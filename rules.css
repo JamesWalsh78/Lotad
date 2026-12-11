@@ -312,6 +312,68 @@ h2 {
     margin-top: .65rem;
 }
 
+.tutorial {
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: var(--surface);
+}
+
+.tutorial-slide {
+    display: grid;
+    justify-items: start;
+    gap: .7rem;
+    padding: clamp(1rem, 3vw, 1.65rem);
+}
+
+.tutorial-slide h3 {
+    margin: 0;
+    font: 600 clamp(1.4rem, 2.8vw, 1.95rem)/1.1 var(--display-font);
+    letter-spacing: -.025em;
+}
+
+.tutorial-slide p { max-width: 62ch; margin: 0; }
+.tutorial-figures { display: flex; flex-wrap: wrap; gap: .65rem; }
+.tutorial-figures figure { display: grid; justify-items: center; gap: .3rem; width: 6.2rem; margin: 0; }
+.tutorial-figures img { width: 4.25rem; height: auto; border-radius: .35rem; box-shadow: 0 2px 5px #2028203b; }
+.tutorial-figures figcaption { color: var(--muted); font-size: .81rem; text-align: center; }
+.tutorial-back {
+    display: grid;
+    place-items: center;
+    width: 4.25rem;
+    aspect-ratio: 384 / 476;
+    padding: .3rem;
+    border: 1px solid #aab985;
+    border-radius: .35rem;
+    background: var(--green);
+    color: var(--accent);
+    font-size: .75rem;
+    font-weight: 700;
+}
+.tutorial-back.item-back { background: #875638; color: #fff3e2; }
+.tutorial-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .6rem;
+    padding: .65rem 1rem;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: .87rem;
+}
+.tutorial-controls button, .tutorial-play {
+    padding: .42rem .9rem;
+    border: 1px solid var(--line);
+    border-radius: 99rem;
+    background: var(--green);
+    color: var(--surface);
+    font: inherit;
+    font-weight: 650;
+    text-decoration: none;
+}
+.tutorial-controls button { cursor: pointer; }
+.tutorial-controls button:disabled { cursor: default; background: var(--paper); color: var(--muted); }
+
 .rule ol {
     padding-left: 1.25rem;
 }

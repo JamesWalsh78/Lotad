@@ -96,7 +96,8 @@ export async function animateTable(before, after, previous, action) {
   } else {
     const grew = after.players.find(player => player.handSize > before.players[player.seat].handSize);
     if (grew) {
-      tasks.push(fly(null, previous.reveal ?? previous.deck, handTarget(grew.seat)));
+      const source = action.kind === "return" ? previous.deck : previous.reveal ?? previous.deck;
+      tasks.push(fly(null, source, handTarget(grew.seat)));
     }
     const placement = events.findLast(event => event.type === "place");
     const candidates = placement && [...current.cards].filter(([id, card]) =>
@@ -105,8 +106,8 @@ export async function animateTable(before, after, previous, action) {
     );
     if (candidates?.length) {
       const [id, card] = candidates.at(-1);
-      const source = previous.cards.get(id)?.box ?? previous.reveal ??
-        (action.kind === "revive" ? previous.discard : previous.deck);
+      const reveal = action.kind === "return" ? null : previous.reveal;
+      const source = previous.cards.get(id)?.box ?? reveal ?? (action.kind === "revive" ? previous.discard : previous.deck);
       const kind = before.pending?.id === id ? before.pending.kind : card.kind;
       card.element.classList.add("landing");
       tasks.push(fly(kind, source, card.box).finally(() => card.element.classList.remove("landing")));

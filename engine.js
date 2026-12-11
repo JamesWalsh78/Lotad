@@ -170,12 +170,9 @@ function resolveCharacter(state, card, target, resume, random, { setup = false, 
   if (!setup) finishResolution(state, resume, random);
 }
 
-function giveItem(state, card, seat, type = "draw") {
-  state.players[seat].hand.push(card);
-  const message = type === "delivery"
-    ? `${current(state).name} delivered an item to ${playerName(state, seat)}.`
-    : `${playerName(state, seat)} took an item into their hand.`;
-  addLog(state, type, message);
+function giveItem(state, card) {
+  current(state).hand.push(card);
+  addLog(state, "draw", `${current(state).name} took an item into their hand.`);
 }
 
 function deal(state, random) {
@@ -274,7 +271,7 @@ function draw(state, target, random) {
   if (!isNormal) {
     if (isCharacter(card)) resolveCharacter(state, card, target, phase, random);
     else {
-      giveItem(state, card, state.active);
+      giveItem(state, card);
       finishResolution(state, phase, random);
     }
     return;
@@ -290,7 +287,7 @@ function resolveDraw(state, random, target = state.nomination, force = true) {
   clearChoice(state);
   if (isCharacter(card)) resolveCharacter(state, card, target, "end", random, { force });
   else {
-    giveItem(state, card, state.active);
+    giveItem(state, card);
     finishResolution(state, "end", random);
   }
 }
@@ -301,11 +298,6 @@ function returnDraw(state, random) {
   const next = replenish(state, random);
   if (!next) {
     finishResolution(state, "end", random);
-    return;
-  }
-  if (isCharacter(next) && !state.nomination) {
-    if (ownTargets(state).length) state.phase = "return-target";
-    else finishResolution(state, "end", random);
     return;
   }
   state.pending = state.deck.shift();
@@ -325,32 +317,30 @@ function reviveOptions(state) {
 
 function availableItems(state) {
   if (state.itemUsed || !["before", "end"].includes(state.phase)) return [];
+  const before = state.phase === "before";
+  if (before && (!isCharacter(state.pending) || locate(state, state.nomination)?.seat !== state.active)) return [];
   const hand = current(state).hand;
   const kinds = new Set(hand.map(card => card.kind));
   const result = [];
-  const before = state.phase === "before";
-  const character = isCharacter(state.pending);
-  const own = ownTargets(state);
-  if (before && character && kinds.has("switch")) {
-    const targets = own.filter(id => id !== state.nomination);
-    if (targets.length) result.push({ kind: "switch", targets });
-  }
-  if (before && kinds.has("return")) result.push({ kind: "return" });
-  if (before && kinds.has("delivery")) {
-    if (character) {
+  if (before) {
+    if (kinds.has("switch")) {
+      const targets = ownTargets(state).filter(id => id !== state.nomination);
+      if (targets.length) result.push({ kind: "switch", targets });
+    }
+    if (kinds.has("return")) result.push({ kind: "return" });
+    if (kinds.has("delivery")) {
       const targets = state.players.flatMap(player => pointsFor(state, player.seat)).map(node => node.id);
       if (targets.length) result.push({ kind: "delivery", targets });
-    } else {
-      result.push({ kind: "delivery", seats: state.players.map(player => player.seat).filter(seat => seat !== state.active) });
     }
+    return result;
   }
-  if (!before && kinds.has("revive")) {
+  if (kinds.has("revive")) {
     const targets = reviveOptions(state);
     if (targets.length) result.push({ kind: "revive", targets });
   }
-  if (!before && kinds.has("rebuild")) result.push({ kind: "rebuild" });
-  if (!before && kinds.has("inspect") && state.deck.length) result.push({ kind: "inspect" });
-  if (!before && kinds.has("repellent")) {
+  if (kinds.has("rebuild")) result.push({ kind: "rebuild" });
+  if (kinds.has("inspect") && state.deck.length) result.push({ kind: "inspect" });
+  if (kinds.has("repellent")) {
     const quantity = hand.filter(card => card.kind === "repellent").length;
     const targets = repellentTargets(current(state).board).filter(target => target.cost <= quantity);
     if (targets.length) result.push({ kind: "repellent", targets });
@@ -369,7 +359,7 @@ function spendItem(state, kind, cost = 1) {
 }
 
 function playItem(state, action, random) {
-  const { kind, target, seat, id, index } = action;
+  const { kind, target, id, index } = action;
   const option = availableItems(state).find(item => item.kind === kind);
   requireRule(option, "This item is unavailable during the current phase.");
   let chosen;
@@ -381,8 +371,6 @@ function playItem(state, action, random) {
     requireRule(chosen, "Choose one eligible negative blocker to remove.");
   } else if (option.targets) {
     requireRule(option.targets.includes(target), "Choose an eligible destination tower.");
-  } else if (option.seats) {
-    requireRule(option.seats.includes(seat), "Choose another player to receive the item.");
   }
   spendItem(state, kind, chosen?.cost ?? 1);
   switch (kind) {
@@ -393,12 +381,7 @@ function playItem(state, action, random) {
       returnDraw(state, random);
       break;
     case "delivery":
-      if (isCharacter(state.pending)) resolveDraw(state, random, target, false);
-      else {
-        giveItem(state, state.pending, seat, "delivery");
-        clearChoice(state);
-        finishResolution(state, "end", random);
-      }
+      resolveDraw(state, random, target, false);
       break;
     case "revive": {
       const at = state.discard.findIndex(card => card.id === id);
@@ -463,7 +446,6 @@ function act(state, action, random) {
     junction: ["junction"],
     draw: ["draw"],
     before: ["resolve", "item"],
-    "return-target": ["draw"],
     end: ["item", "end"],
     rebuild: ["draw"],
     inspect: ["inspect"]
@@ -556,7 +538,7 @@ function publicView(state, viewer) {
     retaliation: state.retaliation,
     rebuildLeft: state.rebuildLeft,
     targets: isCharacter(next) && state.phase === "draw" ? normalTargets(state)
-      : isCharacter(next) && ["rebuild", "return-target"].includes(state.phase) ? ownTargets(state) : [],
+      : isCharacter(next) && state.phase === "rebuild" ? ownTargets(state) : [],
     combine: state.phase === "combine" ? combinationOptions(state, state.setupSeat) : [],
     junction: junctionNode ? { tower: junctionNode.id, partners: joinOptions(junctionBoard, junctionNode.id).map(node => node.id) } : null,
     ...choices

@@ -6,8 +6,11 @@ const center = box => ({ x: box.left + box.width / 2, y: box.top + box.height / 
 function cardLocations() {
   const cards = new Map();
   for (const element of document.querySelectorAll("#play-area [data-physical]")) {
+    const box = rect(element);
+    const clips = [rect(element.closest(".stack-history")), rect(element.closest(".components"))];
+    const visible = clips.every(clip => !clip || (box.bottom > clip.top && box.top < clip.bottom));
     for (const id of element.dataset.physical.split(" ").map(Number)) {
-      cards.set(id, { element, kind: element.dataset.kind, box: rect(element) });
+      cards.set(id, { element, kind: element.dataset.kind, box: visible ? box : null });
     }
   }
   return cards;
@@ -71,7 +74,7 @@ function rotateSeats(previous, current) {
     const y = earlier.top - box.top;
     if (Math.abs(x) + Math.abs(y) < 15) continue;
     const animation = element.animate([
-      { transform: `translate(${x}px, ${y}px) scale(.94)`, opacity: .72 },
+      { transform: `translate(${Math.sign(x) * 7}px, ${Math.sign(y) * 7}px)`, opacity: .72 },
       { transform: "translate(0, 0) scale(1)", opacity: 1 }
     ], { duration: 390, easing: "cubic-bezier(.2,.75,.34,1)" });
     animations.push(animation.finished.catch(() => {}));
@@ -137,7 +140,7 @@ export async function animateTable(before, after, previous, action) {
   await Promise.all(tasks);
   const evolution = events.findLast(event => event.type === "transform");
   if (evolution) {
-    const target = document.querySelector(`[data-tower="${evolution.tower}"] .tower-stack > :last-child`);
+    const target = document.querySelector(`[data-tower="${evolution.tower}"] .tower-top`);
     if (target) {
       const shine = target.animate([
         { transform: "scale(.78)", filter: "brightness(1.7) drop-shadow(0 0 14px #d7ec9b)" },

@@ -46,10 +46,6 @@
         </section>
 
         <section id="table" hidden aria-label="Toadl game">
-            <aside class="activity" aria-labelledby="activity-title">
-                <h2 id="activity-title">Activity</h2>
-                <ol id="activity" tabindex="0" aria-label="Game activity, newest first"></ol>
-            </aside>
             <div class="table-layout" id="play-area">
                 <div id="board" class="board" aria-label="Player towers"></div>
                 <section class="table-center" aria-label="Shared deck, discard and turn options">
@@ -57,17 +53,21 @@
                     <div class="piles" id="piles"></div>
                     <div id="actions" class="actions" aria-label="Current decision"></div>
                 </section>
+                <aside class="activity" aria-labelledby="activity-title">
+                    <h2 id="activity-title">Activity</h2>
+                    <ol id="activity" tabindex="0" aria-label="Game activity, newest first"></ol>
+                </aside>
+                <aside class="hand-side" aria-label="Active player’s hand">
+                    <p id="hand-closed" class="hand-closed">Private hand</p>
+                    <section id="hand" class="hand" aria-label="Private item hand" hidden></section>
+                </aside>
             </div>
-            <aside class="hand-side" aria-label="Active player’s hand">
-                <p id="hand-closed" class="hand-closed">Private hand</p>
-                <section id="hand" class="hand" aria-label="Private item hand" hidden></section>
-            </aside>
         </section>
         <p id="game-error" class="error" role="alert" hidden></p>
     </main>
     <dialog id="table-dialog" aria-labelledby="dialog-title">
         <div class="dialog-heading">
-            <h2 id="dialog-title"></h2>
+            <h2 id="dialog-title" tabindex="-1"></h2>
             <form method="dialog"><button class="secondary">Close</button></form>
         </div>
         <div id="dialog-content"></div>

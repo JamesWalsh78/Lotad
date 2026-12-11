@@ -132,6 +132,7 @@ function start(event) {
     document.body.classList.add("game-open");
     get("new-game").hidden = false;
     const view = render();
+    get("play-area").scrollTop = 0;
     if (view.winner) showVictory(view);
     window.scrollTo(0, 0);
   } catch (error) {
@@ -232,12 +233,15 @@ function totalCards(cards) {
   return CATALOG.flatMap(card => totals.has(card.id) ? [[card.id, totals.get(card.id)]] : []);
 }
 
-function summaryCards(entries) {
+function summaryCards(entries, openCard) {
   const list = el("ul", "", "pile-card-list");
   for (const [kind, count] of entries) {
     const row = el("li");
-    row.append(image(kind), el("span", CARDS[kind].name));
-    if (count !== null) row.append(el("strong", `×${count}`));
+    const card = button("", () => openCard(kind), "pile-card-entry", `View ${CARDS[kind].name} details.`);
+    card.dataset.cardDetail = kind;
+    card.append(image(kind), el("span", CARDS[kind].name));
+    if (count !== null) card.append(el("strong", `×${count}`));
+    row.append(card);
     list.append(row);
   }
   return list;
@@ -250,9 +254,34 @@ function showDialog(title, description, entries) {
   const body = get("dialog-content");
   body.replaceChildren();
   if (description) body.append(el("p", description));
-  if (entries?.length) body.append(summaryCards(entries));
+  if (entries?.length) body.append(summaryCards(entries, kind => showCardDetails(kind, {
+    back: () => {
+      showDialog(title, description, entries).querySelector(`[data-card-detail="${kind}"]`)?.focus();
+    },
+    backLabel: "Back to discarded cards"
+  })));
   if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
   return body;
+}
+
+function showCardDetails(kind, { context, rulesKind = kind, back, backLabel = "Back to piles", effect } = {}) {
+  const definition = CARDS[kind];
+  const body = showDialog(definition.name);
+  const detail = el("div", "", "card-detail");
+  const copy = el("div", "", "card-detail-copy");
+  const type = rulesKind !== kind ? "Glintine copy" : definition.type === "item"
+    ? (definition.timing === "before" ? "Item · Before placement" : "Item · End of turn") : `${definition.colour} character`;
+  copy.append(el("p", type, "card-detail-type"), el("p", CARDS[rulesKind].description));
+  if (context) copy.append(el("p", context, "muted"));
+  if (effect) copy.append(button(effect.label, () => {
+    get("table-dialog").close();
+    perform(effect.action);
+  }, "primary", effect.hint));
+  detail.append(face(kind, context, null), copy);
+  body.append(detail);
+  if (back) body.append(button(backLabel, back, "secondary card-detail-back"));
+  get("dialog-title").focus({ preventScroll: true });
 }
 
 function showVictory(view) {
@@ -284,16 +313,41 @@ function showVictory(view) {
   body.append(stage);
 }
 
-function showDeck(view) {
-  const details = view.deckAvailability;
-  const chars = CATALOG.flatMap(card => details.characters[card.id] ? [[card.id, details.characters[card.id]]] : []);
-  const body = showDialog("Deck contents", `${view.deckSize} cards remaining`);
-  if (chars.length) body.append(el("h3", "Remaining characters"), summaryCards(chars));
-  if (details.itemCount) {
-    const items = CATALOG.filter(card => details.possibleItems.includes(card.id)).map(card => [card.id, null]);
-    body.append(el("h3", `Possible items · ${details.itemCount} in deck`),
-      el("p", "The list includes items that could be in a private hand."), summaryCards(items));
+function showPiles(view, selected = "deck", focusCard = null) {
+  const body = showDialog("Card piles");
+  const switcher = el("div", "", "pile-switcher");
+  switcher.setAttribute("role", "group");
+  switcher.setAttribute("aria-label", "Choose a card pile");
+  let activeButton;
+  for (const [kind, caption] of [["deck", `Deck · ${view.deckSize}`], ["discard", `Discard · ${view.discard.length}`]]) {
+    const tab = button(caption, () => showPiles(view, kind), "secondary");
+    tab.setAttribute("aria-pressed", String(kind === selected));
+    switcher.append(tab);
+    if (kind === selected) activeButton = tab;
   }
+  body.append(switcher);
+  const openCard = kind => showCardDetails(kind, {
+    back: () => showPiles(view, selected, kind),
+    backLabel: selected === "deck" ? "Back to deck" : "Back to discard"
+  });
+
+  if (selected === "discard") {
+    if (view.discard.length) body.append(summaryCards(totalCards(view.discard), openCard));
+    else body.append(el("p", "The discard pile is empty."));
+  } else if (!view.deckSize) {
+    body.append(el("p", "The deck is empty."));
+  } else {
+    const details = view.deckAvailability;
+    const characters = CATALOG.flatMap(card => details.characters[card.id] ? [[card.id, details.characters[card.id]]] : []);
+    if (characters.length) body.append(el("h3", "Remaining characters"), summaryCards(characters, openCard));
+    if (details.itemCount) {
+      const items = CATALOG.filter(card => details.possibleItems.includes(card.id)).map(card => [card.id, null]);
+      body.append(el("h3", `Possible items · ${details.itemCount} in deck`),
+        el("p", "The list includes items that could be in a private hand."), summaryCards(items, openCard));
+    }
+  }
+  const focused = focusCard && body.querySelector(`[data-card-detail="${focusCard}"]`);
+  (focused || activeButton)?.focus();
 }
 
 function shouldUseDeck(view) {
@@ -305,7 +359,7 @@ function useDeck() {
   if (busy) return;
   const view = readView();
   if (isComputer(view.chooser)) {
-    showDeck(view);
+    showPiles(view);
     return;
   }
   if (viewer === null && view.chooser !== null) {
@@ -317,13 +371,12 @@ function useDeck() {
   } else if (isDrawPhase(view) && view.nextType === "item") {
     perform({ type: "draw" });
   } else {
-    showDeck(view);
+    showPiles(view);
   }
 }
 
 function renderPiles(view) {
   const waiting = viewer === null && view.chooser !== null && !isComputer(view.chooser);
-  const next = { character: "Character", item: "Item" };
   const deckHint = waiting ? `Pass to ${view.players[view.chooser].name}. Click to ${isDrawPhase(view) && view.nextType === "item"
     ? "begin their turn and draw the next item" : "begin their decision"}.`
     : shouldUseDeck(view) ? "Click to draw the next item into your private turn."
@@ -334,25 +387,17 @@ function renderPiles(view) {
   deck.setAttribute("aria-label", waiting ? "Deck, begin " + view.players[view.chooser].name + "’s turn or decision"
     : shouldUseDeck(view) ? "Draw item from deck" : "Deck contents");
   if (view.nextType) deck.dataset.cardType = view.nextType;
-  deck.append(el("span", "", "card-back"), el("strong", `Deck · ${view.deckSize}`),
-    el("span", next[view.nextType] ?? "Empty", "pile-caption"));
-  const pile = el("div", "", "pile");
-  pile.append(deck, button("Contents", () => { if (!busy) showDeck(view); }, "pile-link", "List possible cards and remaining character totals."));
+  deck.append(el("span", "", "pile-art card-back"), el("strong", `Deck · ${view.deckSize}`));
 
-  const discard = button("", () => {
-    if (busy) return;
-    showDialog("Discard totals", view.discard.length ? `${view.discard.length} physical cards` : "The discard pile is empty.",
-      totalCards(view.discard));
-  }, "pile-button discard-pile", "Show the total discarded for each card type.");
+  const discard = button("", () => showPiles(view, "discard"), "pile-button discard-pile", "Show cards and totals in the discard pile.");
   discard.id = "discard-card";
   discard.setAttribute("aria-label", "Discard totals");
   const last = view.discard.at(-1);
-  if (last) discard.append(image(last.kind, "discard-art"));
-  else discard.append(el("span", "", "discard-outline"));
+  if (last) discard.append(image(last.kind, "pile-art discard-art"));
+  else discard.append(el("span", "", "pile-art discard-outline"));
   discard.append(el("strong", `Discard · ${view.discard.length}`));
-  const discardPile = el("div", "", "pile");
-  discardPile.append(discard);
-  get("piles").replaceChildren(pile, discardPile);
+  const browse = button("Browse piles", () => showPiles(view), "pile-browse", "Browse both piles and select a card to read its rules.");
+  get("piles").replaceChildren(deck, discard, browse);
 }
 
 function isDrawPhase(view) {
@@ -434,6 +479,7 @@ function shownUnits(units) {
       result.push({
         kind: entry.copy === "scruffle" ? "scrufford" : "chowrex",
         description: `${CARDS[below.kind].name} + Glintine`,
+        rulesKind: "glintine",
         ids: [...below.ids, ...ids],
         index
       });
@@ -453,17 +499,42 @@ function face(kind, description, control, className = "") {
     : el("div", "", `card-face ${className}`);
   card.dataset.kind = kind;
   card.title = hint;
-  const art = el("span", "", "face-art");
   card.dataset.colour = definition.colour?.toLowerCase() ?? "item";
-  art.append(image(kind));
-  card.append(art, el("span", definition.name.toUpperCase(), "face-name"));
+  if (!control?.compact) {
+    const art = el("span", "", "face-art");
+    art.append(image(kind));
+    card.append(art);
+  }
+  card.append(el("span", definition.name.toUpperCase(), "face-name"));
   if (control) {
-    card.classList.add("is-available");
+    card.classList.add(control.information ? "card-inspectable" : "is-available");
     card.classList.toggle("is-armed", !!control.armed);
-    card.dataset.focus = control.key;
+    if (control.key) card.dataset.focus = control.key;
     card.setAttribute("aria-label", control.hint);
     if (control.armed !== undefined) card.setAttribute("aria-pressed", String(control.armed));
   }
+  return card;
+}
+
+function cardInformation(kind, context, { compact = false, effect, rulesKind } = {}) {
+  return {
+    compact,
+    information: !effect,
+    hint: `View ${CARDS[kind].name} details.${effect ? " " + effect.hint : ""}`,
+    activate: () => showCardDetails(kind, { context, effect, rulesKind })
+  };
+}
+
+function towerCard(entry, { compact = false, target, tower } = {}) {
+  const name = CARDS[entry.kind].name;
+  const effect = target && {
+    label: target.cost === 2 ? "Use Max Repellent" : "Use Repellent",
+    hint: `Remove ${name} using ${target.cost} Repellent${target.cost === 1 ? "" : "s"}.`,
+    action: { type: "item", kind: "repellent", target: tower, index: entry.index }
+  };
+  const control = cardInformation(entry.kind, entry.description, { compact, effect, rulesKind: entry.rulesKind });
+  const card = face(entry.kind, entry.description, control, compact ? "compact-card" : "tower-top");
+  card.dataset.physical = entry.ids.join(" ");
   return card;
 }
 
@@ -480,9 +551,10 @@ function towerSegment(view, player, node, proposedTower) {
   if (node.closed) box.classList.add("closed");
   if (node.kind !== "stack") {
     box.classList.add("junction");
-    const junction = face("sombribbit", node.kind === "join" ? "Joined towers" : "Split branches", null);
-    junction.dataset.physical = node.cards.flatMap(entry => entry.cards.map(card => card.id)).join(" ");
-    box.append(junction);
+    box.append(towerCard({
+      kind: "sombribbit", description: node.kind === "join" ? "Joined towers" : "Split branches",
+      ids: node.cards.flatMap(entry => entry.cards.map(card => card.id))
+    }, { compact: true }));
     return box;
   }
   const heading = el("div", "", "tower-heading");
@@ -499,19 +571,23 @@ function towerSegment(view, player, node, proposedTower) {
     box.append(totals);
   }
   const units = shownUnits(node.cards);
-  const repellent = chosenItem(view)?.kind === "repellent" ? chosenItem(view) : null;
-  const targets = repellent?.targets.filter(entry => entry.tower === node.id) ?? [];
-  const stack = el("div", "", `tower-stack${targets.length ? " target-cards" : ""}`);
-  stack.setAttribute("aria-label", `${node.label} cards, from base to top`);
+  const item = chosenItem(view);
+  const targets = item?.kind === "repellent" ? item.targets.filter(entry => entry.tower === node.id) : [];
+  const makeCard = (entry, compact) => towerCard(entry, {
+    compact, target: targets.find(target => target.index === entry.index), tower: node.id
+  });
+  const stack = el("div", "", "tower-stack");
+  stack.setAttribute("role", "group");
+  stack.setAttribute("aria-label", `${node.label} cards, from top to base`);
   if (!units.length) stack.append(el("span", node.closed ? "Unavailable" : "Empty tower", "empty-tower"));
-  for (const entry of units) {
-    const target = targets.find(target => target.index === entry.index);
-    const control = target && confirmed(`repel-${node.id}-${entry.index}`, "Remove",
-      `remove ${CARDS[entry.kind].name} using ${target.cost} Repellent${target.cost === 1 ? "" : "s"}.`,
-      { type: "item", kind: "repellent", target: node.id, index: entry.index });
-    const card = face(entry.kind, entry.description, control);
-    card.dataset.physical = entry.ids.join(" ");
-    stack.append(card);
+  else {
+    stack.append(makeCard(units.at(-1), false));
+    if (units.length > 1) {
+      const history = el("div", "", "stack-history");
+      history.title = "Cards beneath the top card. Scroll to view the full stack.";
+      history.append(...units.slice(0, -1).reverse().map(entry => makeCard(entry, true)));
+      stack.append(history);
+    }
   }
   box.append(stack);
   if (action) {
@@ -521,6 +597,9 @@ function towerSegment(view, player, node, proposedTower) {
     trigger.setAttribute("aria-pressed", String(action.armed));
     trigger.append(el("span", action.label));
     box.append(trigger);
+    box.addEventListener("click", event => {
+      if (!busy && !event.target.closest("button, .stack-history")) action.activate();
+    });
   }
   return box;
 }
@@ -633,7 +712,7 @@ function renderHand(view) {
     const hint = !item ? "" : !armed ? itemHint(item) : item.targets
       ? `Deselect ${CARDS[entry.kind].name} and return to your other choices.`
       : `Click again to play ${CARDS[entry.kind].name}.`;
-    const control = item && { key, hint, armed, activate: () => selectItem(item, key) };
+    const control = item ? { key, hint, armed, activate: () => selectItem(item, key) } : cardInformation(entry.kind);
     cards.append(face(entry.kind, CARDS[entry.kind].timing === "before" ? "Before placement" : "End of turn", control));
   }
   if (!view.hand.length) cards.append(el("p", "No items in hand.", "muted"));
@@ -648,7 +727,8 @@ function inspectionControls(view, panel) {
   for (const [index, id] of inspection.entries()) {
     const entry = el("li");
     const card = view.inspection.find(card => card.id === id);
-    entry.append(face(card.kind, `Position ${index + 1} from top`, null));
+    const position = `Position ${index + 1} from top`;
+    entry.append(face(card.kind, position, cardInformation(card.kind, position)));
     const moves = el("div", "", "inspection-actions");
     for (const [label, offset] of [["←", -1], ["→", 1]]) {
       const hint = `Move ${CARDS[card.kind].name} ${offset < 0 ? "closer to" : "away from"} the top of the deck.`;
@@ -701,7 +781,7 @@ function renderActions(view, plan) {
     const explanation = el("section", "", "computer-proposal");
     explanation.setAttribute("aria-live", "polite");
     if (view.pending) {
-      const draw = face(view.pending.kind, "Computer’s revealed draw", null, "revealed");
+      const draw = face(view.pending.kind, "Computer’s revealed draw", cardInformation(view.pending.kind), "revealed");
       draw.id = "reveal-card";
       explanation.append(draw);
     }
@@ -719,7 +799,7 @@ function renderActions(view, plan) {
   } else if (isDrawPhase(view) && view.nextType === "character" && !view.targets.length) {
     panel.append(button("Skip draw", () => perform({ type: "draw" }), "primary", "Continue to the end of the turn because no tower can receive a character."));
   } else if (view.phase === "before") {
-    const card = face(view.pending.kind, "Revealed draw", null, "revealed");
+    const card = face(view.pending.kind, "Revealed draw", cardInformation(view.pending.kind), "revealed");
     card.id = "reveal-card";
     panel.append(card);
     const item = CARDS[view.pending.kind].type === "item";

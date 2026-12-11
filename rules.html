@@ -2,170 +2,349 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lotad Card Game - Rules</title>
-    <link rel="stylesheet" href="style.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Learn how Lotad’s towers, card conflicts and draws work, then look up every character and item card.">
+    <title>How to play Lotad | Rules</title>
+    <link rel="stylesheet" href="rules.css">
 </head>
-<body>
-    <div class="banner">
-        <div class="banner-block">
-            <a href="rules.html" class="nav-link" id="nav-rules">Rules</a>
+<body id="top">
+    <a class="skip-link" href="#main-content">Skip to rules</a>
+    <header class="site-header">
+        <div class="shell header-inner">
+            <a class="wordmark" href="rules.html">Lotad</a>
+            <nav class="site-nav" aria-label="Main navigation">
+                <a href="rules.html" aria-current="page">Rules</a>
+                <a class="nav-game" href="game.html">Play game <span aria-hidden="true">↗</span></a>
+            </nav>
         </div>
-        <div class="banner-block toadl-title">
-            <span>Toadl</span>
-        </div>
-        <div class="banner-block active">
-            <a href="game.html" class="nav-link" id="nav-game">Game</a>
-        </div>
-    </div>
-	<main>
-        <!-- Overview Section -->
-        <section id="overview">
-            <h1>Overview</h1>
-            <p>[Description of the game]</p>
-            <h2>Basic Game</h2>
-            <h3>Set up</h3>
-            <p>[Content]</p>
-            <h3>Types of Cards</h3>
-            <p>[Content]</p>
-            <h3>Gameplay</h3>
-            <p>[Content]</p>
-            <h3>Ways to Win</h3>
-            <p>[Content]</p>
-            <h2>Advanced Game</h2>
-            <h3>Set up</h3>
-            <p>[Content]</p>
-            <h3>Types of Cards</h3>
-            <p>[Content]</p>
-            <h3>Gameplay</h3>
-            <p>[Content]</p>
-            <h3>Ways to Win</h3>
-            <p>[Content]</p>
-        </section>
+    </header>
 
-        <!-- Character Cards Section -->
-        <section id="character-cards">
-            <h1>Character Cards</h1>
-            <div class="card-grid">
-                <div class="rules-card" id="scruffle">
-                    <img src="assets/scruffle.png" alt="Scruffle">
-                    <h3>Scruffle</h3>
-                    <p>[Description]</p>
+    <main id="main-content" class="shell">
+        <section class="hero" id="overview" aria-labelledby="page-title">
+            <div>
+                <h1 id="page-title">How to play <span>Lotad</span></h1>
+                <p>Lotad is a two-player card game about building towers and disrupting your opponent’s stacks. You share a deck and choose where each draw goes. The colours that meet at the top decide whether a tower grows or loses cards.</p>
+                <div class="hero-actions">
+                    <a class="primary-action" href="#basic-game">Learn the basics <span aria-hidden="true">↓</span></a>
+                    <a href="#character-cards">Browse the cards</a>
                 </div>
-                <div class="rules-card" id="foravore">
-                    <img src="assets/foravore.png" alt="Foravore">
-                    <h3>Foravore</h3>
-                    <p>[Description]</p>
-                </div>
-                <div class="rules-card" id="toadl">
-                    <img src="assets/toadl.png" alt="Toadl">
-                    <h3>Toadl</h3>
-                    <p>[Description]</p>
-                </div>
-				<div class="rules-card" id="scrufford">
-                    <img src="assets/scrufford.png" alt="Scrufford">
-                    <h3>Scrufford</h3>
-                    <p>[Description]</p>
-                </div>
-				<div class="rules-card" id="chowrex">
-                    <img src="assets/chowrex.png" alt="Chowrex">
-                    <h3>Chowrex</h3>
-                    <p>[Description]</p>
-                </div>
-				<div class="rules-card" id="sombribbit">
-                    <img src="assets/sombribbit.png" alt="Sombribbit">
-                    <h3>Sombribbit</h3>
-                    <p>[Description]</p>
-                </div>
-				<div class="rules-card" id="dullfin">
-                    <img src="assets/dullfin.png" alt="Dullfin">
-                    <h3>Dullfin</h3>
-                    <p>[Description]</p>
-                </div>
-				<div class="rules-card" id="shinyfin">
-                    <img src="assets/shinyfin.png" alt="Shinyfin">
-                    <h3>Shinyfin</h3>
-                    <p>[Description]</p>
-                </div>
-				<div class="rules-card" id="glintine">
-                    <img src="assets/glintine.png" alt="Glintine">
-                    <h3>Glintine</h3>
-                    <p>[Description]</p>
-                </div>
-				<div class="rules-card" id="gruffnut">
-                    <img src="assets/gruffnut.png" alt="Gruffnut">
-                    <h3>Gruffnut</h3>
-                    <p>[Description]</p>
-                </div>
-				<div class="rules-card" id="minimite">
-                    <img src="assets/minimite.png" alt="Minimite">
-                    <h3>Minimite</h3>
-                    <p>[Description]</p>
-                </div>
-				<div class="rules-card" id="zaporb">
-                    <img src="assets/zaporb.png" alt="Zaporb">
-                    <h3>Zaporb</h3>
-                    <p>[Description]</p>
-                </div>
-				<div class="rules-card" id="crackorn">
-                    <img src="assets/crackorn.png" alt="Crackorn">
-                    <h3>Crackorn</h3>
-                    <p>[Description]</p>
-                </div>
-				<div class="rules-card" id="magmax">
-                    <img src="assets/magmax.png" alt="Magmax">
-                    <h3>Magmax</h3>
-                    <p>[Description]</p>
-                </div>
-				<div class="rules-card" id="detenorb">
-                    <img src="assets/detenorb.png" alt="Detenorb">
-                    <h3>Detenorb</h3>
-                    <p>[Description]</p>
-                </div>
+            </div>
+            <div class="hero-art" aria-hidden="true">
+                <img class="hero-left" src="assets/rules/scruffle.jpg" alt="" width="384" height="476">
+                <img class="hero-right" src="assets/rules/foravore.jpg" alt="" width="384" height="476">
+                <img class="hero-center" src="assets/rules/toadl.jpg" alt="" width="384" height="476">
             </div>
         </section>
 
-        <!-- Item Cards Section -->
-        <section id="item-cards">
-            <h1>Item Cards</h1>
-            <div class="card-grid">
-                <div class="rules-card" id="switch">
-                    <img src="assets/switch.png" alt="Switch">
-                    <h3>Switch</h3>
-                    <p>[Description]</p>
-                </div>
-                <div class="rules-card" id="return">
-                    <img src="assets/return.png" alt="Return">
-                    <h3>Return</h3>
-                    <p>[Description]</p>
-                </div>
-                <div class="rules-card" id="revive">
-                    <img src="assets/revive.png" alt="Revive">
-                    <h3>Revive</h3>
-                    <p>[Description]</p>
-                </div>
-                <div class="rules-card" id="repellent">
-                    <img src="assets/repellent.png" alt="Repellent">
-                    <h3>Repellent</h3>
-                    <p>[Description]</p>
-                </div>
-                <div class="rules-card" id="rebuild">
-                    <img src="assets/rebuild.png" alt="Rebuild">
-                    <h3>Rebuild</h3>
-                    <p>[Description]</p>
-                </div>
-                <div class="rules-card" id="inspect">
-                    <img src="assets/inspect.png" alt="Inspect">
-                    <h3>Inspect</h3>
-                    <p>[Description]</p>
-                </div>
-                <div class="rules-card" id="delivery">
-                    <img src="assets/delivery.png" alt="Delivery">
-                    <h3>Delivery</h3>
-                    <p>[Description]</p>
-                </div>
+        <div class="guide-layout">
+            <nav class="contents" aria-labelledby="contents-title">
+                <p id="contents-title">On this page</p>
+                <ul>
+                    <li><a href="#basic-game">Basic game</a></li>
+                    <li><a href="#advanced-game">Advanced game</a></li>
+                    <li><a href="#character-cards">Character cards</a></li>
+                    <li><a href="#item-cards">Item cards</a></li>
+                </ul>
+            </nav>
+
+            <div class="guide-content">
+                <section id="basic-game" aria-labelledby="basic-title">
+                    <h2 id="basic-title">Basic game</h2>
+                    <p class="section-intro">Start with two players, two empty towers each and one shared deck. The browser prototype supports setting up the deck and placing cards. Conflict resolution and turn handoff are still in development.</p>
+                    <div class="rule-list">
+                        <div class="rule">
+                            <h3>Set up</h3>
+                            <p>Open <a href="game.html">Play game</a> and select <strong>Start Game</strong> to shuffle the shared deck. The default deck has 11 Scruffle, 11 Foravore, 2 Toadl and 5 Switch cards. Player 1 starts.</p>
+                        </div>
+                        <div class="rule">
+                            <h3>Types of cards</h3>
+                            <p><a href="#scruffle">Scruffle</a> is black, <a href="#foravore">Foravore</a> is brown and <a href="#toadl">Toadl</a> is blue. Characters go onto towers. <a href="#switch">Switch</a> is an item that goes into a player’s hand.</p>
+                        </div>
+                        <div class="rule">
+                            <h3>Gameplay</h3>
+                            <ol>
+                                <li>Choose <strong>Draw</strong>, then select any tower. You can target one of your own towers or one of your opponent’s.</li>
+                                <li>Place a character on the selected tower. If you draw an item, it goes to the hand of the player who owns that tower.</li>
+                                <li>Black played directly on brown, or brown on black, triggers a conflict. Discard the new card and clear the tower from its lowest blue, green or yellow card upward, including that card. If the tower has none of those colours, discard the whole tower.</li>
+                                <li>After resolving the draw, pass play to the other player.</li>
+                            </ol>
+                        </div>
+                        <div class="rule">
+                            <h3>Ways to win</h3>
+                            <p>The basic win condition is open. Scruffle and Foravore each have a value of 1 in the card data. The target total, end-of-game trigger and tie-break rules are still to be decided.</p>
+                        </div>
+                    </div>
+                    <aside class="example" aria-label="Conflict example">
+                        <p><strong>Example.</strong> A tower holds Scruffle, then Toadl, then Foravore on top. Playing another Scruffle there discards the new Scruffle, Foravore and Toadl. The original Scruffle stays at the bottom.</p>
+                    </aside>
+                </section>
+
+                <section id="advanced-game" aria-labelledby="advanced-title">
+                    <h2 id="advanced-title">Advanced game</h2>
+                    <p class="section-intro">The full card list defines an expanded deck with 15 characters and seven items. It is currently a card reference. The Game page loads the basic deck.</p>
+                    <div class="rule-list">
+                        <div class="rule">
+                            <h3>Set up</h3>
+                            <p>The expanded card list specifies 51 cards at its default counts, with one copy of each item. The advanced starting layout and any opening hand are still to be specified.</p>
+                        </div>
+                        <div class="rule">
+                            <h3>Types of cards</h3>
+                            <p>The expanded deck adds stronger black and brown characters, plus more blue, green, yellow, white and red characters. Item cards go to a player’s hand.</p>
+                        </div>
+                        <div class="rule">
+                            <h3>Gameplay</h3>
+                            <p>Characters use tower placement. Scrufford and Chowrex follow the same black–brown conflict rule as Scruffle and Foravore. Blue, green and yellow cards can mark where a conflict starts removing cards.</p>
+                            <p>Item timing and special effects are still to be specified.</p>
+                        </div>
+                        <div class="rule">
+                            <h3>Ways to win</h3>
+                            <p>The expanded card list defines values for black, brown and some blue and white cards. How those values count toward an advanced win is still open.</p>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="character-cards" aria-labelledby="characters-title">
+                    <h2 id="characters-title">Character cards</h2>
+                    <p class="section-intro">Characters go on towers. Each entry shows its colour, the value in the card data and how it interacts with the stack.</p>
+                    <div class="card-grid">
+                    <article class="reference-card" id="scruffle" data-colour="black">
+                        <div class="card-art">
+                            <img src="assets/rules/scruffle.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Scruffle</h3>
+                            <p class="card-details">Black · Value 1</p>
+                            <p>Adds 1 black value to a tower. Playing it directly on a brown card triggers a conflict.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="scrufford" data-colour="black">
+                        <div class="card-art">
+                            <img src="assets/rules/scrufford.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Scrufford</h3>
+                            <p class="card-details">Black · Value 2</p>
+                            <p>Adds 2 black value to a tower. It follows the same conflict rule as Scruffle.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="foravore" data-colour="brown">
+                        <div class="card-art">
+                            <img src="assets/rules/foravore.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Foravore</h3>
+                            <p class="card-details">Brown · Value 1</p>
+                            <p>Adds 1 brown value to a tower. Playing it directly on a black card triggers a conflict.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="chowrex" data-colour="brown">
+                        <div class="card-art">
+                            <img src="assets/rules/chowrex.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Chowrex</h3>
+                            <p class="card-details">Brown · Value 2</p>
+                            <p>Adds 2 brown value to a tower. It follows the same conflict rule as Foravore.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="toadl" data-colour="blue">
+                        <div class="card-art">
+                            <img src="assets/rules/toadl.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Toadl</h3>
+                            <p class="card-details">Blue · Value 0</p>
+                            <p>Separates the cards above and below it. If it marks the start of a conflict, cards beneath it stay in the tower.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="sombribbit" data-colour="blue">
+                        <div class="card-art">
+                            <img src="assets/rules/sombribbit.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Sombribbit</h3>
+                            <p class="card-details">Blue · Value 0</p>
+                            <p>A blue card with the same tower role as Toadl. It can mark where a conflict starts removing cards.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="glintine" data-colour="blue">
+                        <div class="card-art">
+                            <img src="assets/rules/glintine.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Glintine</h3>
+                            <p class="card-details">Blue · Value 1</p>
+                            <p>Adds 1 value to a tower and can mark where a conflict starts removing cards.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="gruffnut" data-colour="green">
+                        <div class="card-art">
+                            <img src="assets/rules/gruffnut.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Gruffnut</h3>
+                            <p class="card-details">Green · Value 0</p>
+                            <p>A green card that can mark where a conflict starts removing cards.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="crackorn" data-colour="green">
+                        <div class="card-art">
+                            <img src="assets/rules/crackorn.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Crackorn</h3>
+                            <p class="card-details">Green · Value 0</p>
+                            <p>A green card with the same role as Gruffnut. It adds no value and can mark a conflict boundary.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="minimite" data-colour="yellow">
+                        <div class="card-art">
+                            <img src="assets/rules/minimite.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Minimite</h3>
+                            <p class="card-details">Yellow · Value 0</p>
+                            <p>A yellow card that can mark where a conflict starts removing cards.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="magmax" data-colour="yellow">
+                        <div class="card-art">
+                            <img src="assets/rules/magmax.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Magmax</h3>
+                            <p class="card-details">Yellow · Value 0</p>
+                            <p>A yellow card with the same role as Minimite. It adds no value and can mark a conflict boundary.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="dullfin" data-colour="white">
+                        <div class="card-art">
+                            <img src="assets/rules/dullfin.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Dullfin</h3>
+                            <p class="card-details">White · Value 1</p>
+                            <p>Adds 1 value to a tower. A white card between black and brown keeps them from touching directly.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="shinyfin" data-colour="white">
+                        <div class="card-art">
+                            <img src="assets/rules/shinyfin.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Shinyfin</h3>
+                            <p class="card-details">White · Value 2</p>
+                            <p>Adds 2 value to a tower. Like Dullfin, it separates neighbouring cards when placed between them.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="zaporb" data-colour="red">
+                        <div class="card-art">
+                            <img src="assets/rules/zaporb.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Zaporb</h3>
+                            <p class="card-details">Red · Value 0</p>
+                            <p>Goes on the selected tower and adds no value. Its card entry defines tower placement.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="detenorb" data-colour="red">
+                        <div class="card-art">
+                            <img src="assets/rules/detenorb.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Detenorb</h3>
+                            <p class="card-details">Red · Value 0</p>
+                            <p>Goes on the selected tower and adds no value. Its card entry defines the same placement as Zaporb.</p>
+                        </div>
+                    </article>
+                    </div>
+                </section>
+
+                <section id="item-cards" aria-labelledby="items-title">
+                    <h2 id="items-title">Item cards</h2>
+                    <p class="section-intro">Items go to the hand of the player who owns the selected tower. The card entries define that placement. What each item does once played is still open.</p>
+                    <div class="card-grid">
+                    <article class="reference-card" id="switch" data-colour="item">
+                        <div class="card-art">
+                            <img src="assets/rules/switch.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Switch</h3>
+                            <p class="card-details">Item · Basic and advanced</p>
+                            <p>When drawn in the browser game, Switch goes into the hand of the player who owns the selected tower.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="return" data-colour="item">
+                        <div class="card-art">
+                            <img src="assets/rules/return.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Return</h3>
+                            <p class="card-details">Item · Advanced</p>
+                            <p>The card entry places this item in the receiving player’s hand.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="revive" data-colour="item">
+                        <div class="card-art">
+                            <img src="assets/rules/revive.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Revive</h3>
+                            <p class="card-details">Item · Advanced</p>
+                            <p>The card entry places this item in the receiving player’s hand.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="repellent" data-colour="item">
+                        <div class="card-art">
+                            <img src="assets/rules/repellent.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Repellent</h3>
+                            <p class="card-details">Item · Advanced</p>
+                            <p>The card entry places this item in the receiving player’s hand.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="rebuild" data-colour="item">
+                        <div class="card-art">
+                            <img src="assets/rules/rebuild.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Rebuild</h3>
+                            <p class="card-details">Item · Advanced</p>
+                            <p>The card entry places this item in the receiving player’s hand.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="inspect" data-colour="item">
+                        <div class="card-art">
+                            <img src="assets/rules/inspect.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Inspect</h3>
+                            <p class="card-details">Item · Advanced</p>
+                            <p>The card entry places this item in the receiving player’s hand.</p>
+                        </div>
+                    </article>
+                    <article class="reference-card" id="delivery" data-colour="item">
+                        <div class="card-art">
+                            <img src="assets/rules/delivery.jpg" alt="" width="384" height="476" loading="lazy" decoding="async">
+                        </div>
+                        <div class="card-copy">
+                            <h3>Delivery</h3>
+                            <p class="card-details">Item · Advanced</p>
+                            <p>The card entry places this item in the receiving player’s hand.</p>
+                        </div>
+                    </article>
+                    </div>
+                </section>
             </div>
-        </section>
+        </div>
     </main>
+
+    <footer class="site-footer">
+        <div class="shell footer-inner">
+            <span>Lotad card game</span>
+            <a href="#top">Back to top <span aria-hidden="true">↑</span></a>
+        </div>
+    </footer>
 </body>
 </html>
